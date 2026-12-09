@@ -24,6 +24,8 @@ const filial = {
   fusoHorario: 'America/Sao_Paulo',
   codigoPublico: 'k7Qm2xPa',
   sePanfleto: false,
+  whatsapp: null,
+  whatsappMensagem: null,
   createdAt: new Date('2026-10-18T15:00:00Z'),
   updatedAt: new Date('2026-10-18T15:00:00Z'),
   deletedAt: null,
@@ -84,6 +86,8 @@ describe('Funcionalidade: Rotas de filiais', () => {
         fusoHorario: 'America/Sao_Paulo',
         codigoPublico: 'k7Qm2xPa',
         sePanfleto: false,
+        whatsapp: null,
+        whatsappMensagem: null,
         urlPublica: 'https://tabloide.app/f/k7Qm2xPa',
         criadaEm: '2026-10-18T15:00:00.000Z',
         atualizadaEm: '2026-10-18T15:00:00.000Z',
@@ -217,6 +221,58 @@ describe('Funcionalidade: Rotas de filiais', () => {
       await esperaValidacao(resposta);
       expect(JSON.stringify(resposta.body.erro.detalhes)).toContain('sePanfleto');
       expect(filiais.editar).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Cenário: POST com WhatsApp com máscara e mensagem (RN62)', () => {
+    it('Então o service recebe o número normalizado e a mensagem aparada, e a view devolve os dois', async () => {
+      filiais.criar.mockResolvedValue({
+        ...filial,
+        whatsapp: '+5511987654321',
+        whatsappMensagem: 'Olá!\nQuero saber mais.',
+      });
+      const resposta = await http()
+        .post('/v1/painel/filiais')
+        .send({
+          nome: 'Centro',
+          endereco: umEnderecoDto(),
+          whatsapp: '(11) 98765-4321',
+          whatsappMensagem: '  Olá!  \r\n  Quero saber mais.  ',
+        })
+        .expect(201);
+      expect(filiais.criar).toHaveBeenCalledWith(
+        'T1',
+        expect.objectContaining({ whatsapp: '+5511987654321', whatsappMensagem: 'Olá!\nQuero saber mais.' }),
+      );
+      expect(resposta.body).toMatchObject({
+        whatsapp: '+5511987654321',
+        whatsappMensagem: 'Olá!\nQuero saber mais.',
+      });
+    });
+  });
+
+  describe('Cenário: POST com WhatsApp sem DDD (RN62)', () => {
+    it('Então 400 com a mensagem do WhatsApp e o service não é chamado', async () => {
+      const resposta = await http()
+        .post('/v1/painel/filiais')
+        .send({ nome: 'Centro', endereco: umEnderecoDto(), whatsapp: '98765-4321' });
+      await esperaValidacao(resposta);
+      expect(resposta.body.erro.detalhes.campos.whatsapp).toEqual(['Informe um WhatsApp válido com DDD.']);
+      expect(filiais.criar).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Cenário: PATCH com whatsapp null limpa o número e mantém a mensagem (D3, D14)', () => {
+    it('Então o service recebe só whatsapp null', async () => {
+      await http().patch(`/v1/painel/filiais/${ID}`).send({ whatsapp: null }).expect(200);
+      expect(filiais.editar).toHaveBeenCalledWith('T1', ID, { whatsapp: null });
+    });
+  });
+
+  describe('Cenário: PATCH com mensagem só de espaços (RN62)', () => {
+    it('Então o service recebe whatsappMensagem null (volta ao padrão)', async () => {
+      await http().patch(`/v1/painel/filiais/${ID}`).send({ whatsappMensagem: '   ' }).expect(200);
+      expect(filiais.editar).toHaveBeenCalledWith('T1', ID, { whatsappMensagem: null });
     });
   });
 

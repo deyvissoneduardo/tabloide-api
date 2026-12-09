@@ -26,9 +26,11 @@ describe('Funcionalidade: rotas do painel de acessos', () => {
     jest.resetAllMocks();
     resumos.resumo.mockResolvedValue({
       intervalo: { inicio: '2026-11-09', fim: '2026-11-09' },
-      total: 0,
-      porFilial: [],
-      porDia: [{ data: '2026-11-09', total: 0 }],
+      total: 40,
+      cliquesWhatsapp: 2,
+      taxaCliqueWhatsapp: 5,
+      porFilial: [{ filialId: FILIAL, nome: 'Centro', excluida: false, total: 40, cliquesWhatsapp: 2 }],
+      porDia: [{ data: '2026-11-09', total: 40, cliquesWhatsapp: 2 }],
       iniciosPanfleto: [],
       pico: { disponivel: false, minimo: 100, porHora: null, porDiaSemana: null },
     });
@@ -45,6 +47,17 @@ describe('Funcionalidade: rotas do painel de acessos', () => {
         expect.objectContaining({ periodo: 7, filialId: FILIAL }),
       );
       expect(r.body.pico).toEqual({ disponivel: false, minimo: 100, porHora: null, porDiaSemana: null });
+    });
+
+    it('E a resposta traz os cliques no WhatsApp e a taxa de clique (RN65)', async () => {
+      const r = await http().get('/v1/painel/acessos?periodo=7');
+      expect(r.body).toMatchObject({
+        total: 40,
+        cliquesWhatsapp: 2,
+        taxaCliqueWhatsapp: 5,
+        porFilial: [{ filialId: FILIAL, nome: 'Centro', excluida: false, total: 40, cliquesWhatsapp: 2 }],
+        porDia: [{ data: '2026-11-09', total: 40, cliquesWhatsapp: 2 }],
+      });
     });
   });
 

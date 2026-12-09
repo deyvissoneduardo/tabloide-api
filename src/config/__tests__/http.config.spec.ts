@@ -9,10 +9,10 @@ const opcoesPara = (url: string) => {
 };
 
 describe('Funcionalidade: CORS por rota (RNF05)', () => {
-  it('Cenário: página pública aberta só para leitura, sem credenciais', () =>
+  it('Cenário: página pública aberta a qualquer origem, com POST do clique no WhatsApp (D11), sem credenciais', () =>
     expect(opcoesPara('/v1/publico/filiais/x')).toEqual({
       origin: '*',
-      methods: ['GET', 'HEAD'],
+      methods: ['GET', 'HEAD', 'POST'],
       credentials: false,
     }));
 

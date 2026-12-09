@@ -18,6 +18,7 @@ const SQL = {
     WHERE l.id = :tenantId`,
   filiais: `
     SELECT f.id, f.nome, f.codigo_publico AS "codigoPublico", f.fuso_horario AS "fusoHorario",
+           f.whatsapp, f.whatsapp_mensagem AS "whatsappMensagem",
            e.cep, e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, e.uf,
            f.created_at AS "criadaEm", f.deleted_at AS "excluidaEm"
     FROM filiais f LEFT JOIN filial_enderecos e ON e.filial_id = f.id AND e.tenant_id = f.tenant_id

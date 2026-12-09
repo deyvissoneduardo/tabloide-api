@@ -20,6 +20,10 @@ export interface FilialPublicaRow {
   fusoHorario: string;
   /** RN44: mostrar só o panfleto vigente desta filial, quando houver. */
   sePanfleto: boolean;
+  /** RN62/RN63: +55DDDNÚMERO; null = sem botão de WhatsApp. */
+  whatsapp: string | null;
+  /** null = texto padrão, resolvido na view (D2). */
+  whatsappMensagem: string | null;
   lojista: {
     nomeFantasia: string;
     logoPath: string | null;

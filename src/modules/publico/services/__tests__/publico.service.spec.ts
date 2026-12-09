@@ -56,6 +56,34 @@ describe('Funcionalidade: Obter página pública da filial (RN23, RN27–RN32, R
       expect((await obter()).filial.nome).toBe('Centro'));
   });
 
+  describe('Cenário: filial com WhatsApp (RN63, D8)', () => {
+    it('Então temWhatsapp é true, fica fora do corpo e o corpo traz o botão', async () => {
+      query.buscarFilialPorCodigo.mockResolvedValue(
+        umaFilialPublica().comWhatsapp('+5511987654321', 'Oi!').build(),
+      );
+      const pronta = await service.obterPagina(CODIGO);
+      expect(pronta.temWhatsapp).toBe(true);
+      const corpo = JSON.parse(pronta.corpo);
+      expect(corpo).not.toHaveProperty('temWhatsapp');
+      expect(corpo.filial.whatsapp).toEqual({ numero: '5511987654321', mensagem: 'Oi!' });
+    });
+
+    it('E sem número temWhatsapp é false e não há botão, mesmo com mensagem guardada', async () => {
+      query.buscarFilialPorCodigo.mockResolvedValue(umaFilialPublica().comWhatsapp(null, 'Oi!').build());
+      const pronta = await service.obterPagina(CODIGO);
+      expect(pronta.temWhatsapp).toBe(false);
+      expect(JSON.parse(pronta.corpo).filial).not.toHaveProperty('whatsapp');
+    });
+
+    it('E o ETag muda quando o número muda', async () => {
+      query.buscarFilialPorCodigo.mockResolvedValue(umaFilialPublica().comWhatsapp('+5511987654321').build());
+      const antes = (await service.obterPagina(CODIGO)).etag;
+      cache.limpar();
+      query.buscarFilialPorCodigo.mockResolvedValue(umaFilialPublica().comWhatsapp('+5511912345678').build());
+      expect((await service.obterPagina(CODIGO)).etag).not.toBe(antes);
+    });
+  });
+
   describe.each([StatusLojista.AGUARDANDO_ATIVACAO, StatusLojista.DESATIVADO])(
     'Esquema do Cenário: lojista %s responde como inexistente',
     (status) => {

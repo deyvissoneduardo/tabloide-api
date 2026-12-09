@@ -77,6 +77,45 @@ describe('Funcionalidade: Registro de alterações (RNF07)', () => {
     });
   });
 
+  describe('Cenário: WhatsApp e mensagem da filial são minimizados (LGPD, RN62)', () => {
+    const registrarFilial = (antes: object, depois: object) =>
+      service.registrarAlteracoes(
+        'T1',
+        'FILIAL',
+        'F1',
+        antes as never,
+        depois as never,
+        CAMPOS_AUDITADOS.FILIAL,
+        { transaction: T },
+      );
+
+    it('Então o número vai mascarado e a mensagem só como "alterada"', async () => {
+      await registrarFilial(
+        { whatsapp: '+5511987654321', whatsappMensagem: null },
+        { whatsapp: '+5511912345678', whatsappMensagem: 'Oi!' },
+      );
+      expect(linhas().map((l) => [l.campo, l.valorAnterior, l.valorNovo])).toEqual([
+        ['whatsapp', '+55119****4321', '+55119****5678'],
+        ['whatsappMensagem', null, 'alterada'],
+      ]);
+    });
+
+    it('E trocar uma mensagem por outra também gera linha (compara antes de mascarar)', async () => {
+      expect(await registrarFilial({ whatsappMensagem: 'Oi' }, { whatsappMensagem: 'Olá' })).toBe(1);
+      expect(linhas()[0]).toMatchObject({ valorAnterior: 'alterada', valorNovo: 'alterada' });
+    });
+
+    it('E remover o número grava null no valor novo', async () => {
+      await registrarFilial({ whatsapp: '+5511987654321' }, { whatsapp: null });
+      expect(linhas()[0]).toMatchObject({ valorAnterior: '+55119****4321', valorNovo: null });
+    });
+
+    it('E o número inteiro nunca é gravado', async () => {
+      await registrarFilial({ whatsapp: null }, { whatsapp: '+5511987654321' });
+      expect(JSON.stringify(model.bulkCreate.mock.calls)).not.toContain('987654321');
+    });
+  });
+
   describe('Cenário: nada mudou', () => {
     it('Então bulkCreate não é chamado e retorna 0', async () => {
       expect(await registrar({ precoPromocionalCentavos: 799 }, { precoPromocionalCentavos: 799 })).toBe(0);

@@ -299,6 +299,7 @@ describe('Funcionalidade: Migrations', () => {
       );
       // RN51: nenhum dado pessoal
       expect((colunas as Array<{ column_name: string }>).map((c) => c.column_name)).toEqual([
+        'cliques_whatsapp',
         'data',
         'filial_id',
         'hora',
@@ -369,7 +370,183 @@ describe('Funcionalidade: Migrations', () => {
         `SELECT 1 FROM information_schema.columns WHERE table_name = 'lojistas' AND column_name = 'termos_versao'`,
       );
       expect(coluna).toEqual([]);
-      await expect(banco.migrador.up()).resolves.toHaveLength(2);
+      // as 2 de LGPD e as 2 de WhatsApp (RN62–RN66), posteriores
+      await expect(banco.migrador.up()).resolves.toHaveLength(4);
+    });
+  });
+
+  describe('Funcionalidade: WhatsApp por filial e cliques (RN62–RN66)', () => {
+    const MIGRATION_FILIAIS = '20261208000000-adicionar-whatsapp-filiais.js';
+    const MIGRATION_CLIQUES = '20261208000100-adicionar-cliques-whatsapp-acessos-filial.js';
+
+    const colunas = async (tabela: string, nomes: string[]) => {
+      const [linhas] = await sql(
+        `SELECT column_name, data_type, character_maximum_length, is_nullable, column_default
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = :tabela AND column_name IN (:nomes)
+         ORDER BY column_name`,
+        { tabela, nomes },
+      );
+      return linhas;
+    };
+    const checks = async (tabela: string) => {
+      const [linhas] = await sql(
+        `SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+         WHERE conrelid = CAST(:tabela AS regclass) AND contype = 'c' ORDER BY conname`,
+        { tabela },
+      );
+      return linhas as Array<{ conname: string; def: string }>;
+    };
+    const semear = async () => {
+      await inserirLojista();
+      const [[lojista]] = (await sql('SELECT id FROM lojistas LIMIT 1')) as [Array<{ id: string }>, unknown];
+      const tenantId = lojista!.id;
+      await sql(
+        `INSERT INTO filiais (id, tenant_id, nome, codigo_publico) VALUES (gen_random_uuid(), :t, 'F', 'abcd2345')`,
+        { t: tenantId },
+      );
+      const [[filial]] = (await sql('SELECT id FROM filiais LIMIT 1')) as [Array<{ id: string }>, unknown];
+      return { tenantId, filialId: filial!.id };
+    };
+    const atualizarWhatsapp = (whatsapp: string | null) =>
+      sql(`UPDATE filiais SET whatsapp = :whatsapp`, { whatsapp });
+    const inserirContagem = (
+      f: { tenantId: string; filialId: string },
+      hora: number,
+      quantidade: number,
+      cliques: number,
+    ) =>
+      sql(
+        `INSERT INTO acessos_filial (tenant_id, filial_id, data, hora, quantidade, cliques_whatsapp)
+         VALUES (:tenantId, :filialId, '2026-12-08', :hora, :quantidade, :cliques)`,
+        { ...f, hora, quantidade, cliques },
+      );
+
+    describe('Cenário: colunas novas em filiais (W1)', () => {
+      it('Então whatsapp varchar(20) e whatsapp_mensagem varchar(500) são NULL sem default', async () => {
+        expect(await colunas('filiais', ['whatsapp', 'whatsapp_mensagem'])).toEqual([
+          {
+            column_name: 'whatsapp',
+            data_type: 'character varying',
+            character_maximum_length: 20,
+            is_nullable: 'YES',
+            column_default: null,
+          },
+          {
+            column_name: 'whatsapp_mensagem',
+            data_type: 'character varying',
+            character_maximum_length: 500,
+            is_nullable: 'YES',
+            column_default: null,
+          },
+        ]);
+      });
+
+      it('E o CHECK filiais_whatsapp_formato tem o mesmo formato de lojistas.whatsapp', async () => {
+        const defFilial = (await checks('filiais')).find((c) => c.conname === 'filiais_whatsapp_formato');
+        const defLojista = (await checks('lojistas')).find((c) => c.conname === 'lojistas_whatsapp_check');
+        expect(defFilial!.def).toBe(defLojista!.def);
+      });
+
+      it.each([['11987654321'], ['+5501987654321'], ['+55119876543'], ['+551198765432100']])(
+        'E o WhatsApp %s é recusado pelo banco',
+        async (whatsapp) => {
+          await semear();
+          await expect(atualizarWhatsapp(whatsapp)).rejects.toMatchObject({
+            parent: { code: '23514', constraint: 'filiais_whatsapp_formato' },
+          });
+        },
+      );
+
+      it('E fixo, celular e null são aceitos; a mensagem passa de 500 é recusada', async () => {
+        await semear();
+        await expect(atualizarWhatsapp('+551133334444')).resolves.toBeDefined();
+        await expect(atualizarWhatsapp('+5511987654321')).resolves.toBeDefined();
+        await expect(atualizarWhatsapp(null)).resolves.toBeDefined();
+        await expect(
+          sql(`UPDATE filiais SET whatsapp_mensagem = :m`, { m: 'a'.repeat(500) }),
+        ).resolves.toBeDefined();
+        await expect(
+          sql(`UPDATE filiais SET whatsapp_mensagem = :m`, { m: 'a'.repeat(501) }),
+        ).rejects.toMatchObject({ parent: { code: '22001' } });
+      });
+
+      it('E o undo remove as duas colunas e o up de novo funciona', async () => {
+        await banco.migrador.down({ to: MIGRATION_FILIAIS });
+        expect(await colunas('filiais', ['whatsapp', 'whatsapp_mensagem'])).toEqual([]);
+        await expect(banco.migrador.up()).resolves.toEqual([
+          expect.objectContaining({ name: MIGRATION_FILIAIS }),
+          expect.objectContaining({ name: MIGRATION_CLIQUES }),
+        ]);
+        expect(await colunas('filiais', ['whatsapp', 'whatsapp_mensagem'])).toHaveLength(2);
+      });
+    });
+
+    describe('Cenário: cliques no WhatsApp em acessos_filial (W5)', () => {
+      it('Então cliques_whatsapp é integer NOT NULL DEFAULT 0 e os CHECKs são os novos', async () => {
+        expect(await colunas('acessos_filial', ['cliques_whatsapp'])).toEqual([
+          {
+            column_name: 'cliques_whatsapp',
+            data_type: 'integer',
+            character_maximum_length: null,
+            is_nullable: 'NO',
+            column_default: '0',
+          },
+        ]);
+        // o CHECK de hora (sem nome explícito) não muda e fica fora da comparação
+        expect((await checks('acessos_filial')).filter((c) => !c.def.includes('hora'))).toEqual([
+          {
+            conname: 'acessos_filial_algum_evento',
+            def: 'CHECK (((quantidade > 0) OR (cliques_whatsapp > 0)))',
+          },
+          { conname: 'acessos_filial_cliques_whatsapp_check', def: 'CHECK ((cliques_whatsapp >= 0))' },
+          { conname: 'acessos_filial_quantidade_check', def: 'CHECK ((quantidade >= 0))' },
+        ]);
+      });
+
+      it('E aceita linha só de clique, mas recusa linha sem evento e valores negativos', async () => {
+        const f = await semear();
+        await expect(inserirContagem(f, 9, 0, 1)).resolves.toBeDefined();
+        await expect(inserirContagem(f, 10, 0, 0)).rejects.toMatchObject({
+          parent: { code: '23514', constraint: 'acessos_filial_algum_evento' },
+        });
+        await expect(inserirContagem(f, 11, -1, 2)).rejects.toMatchObject({
+          parent: { code: '23514', constraint: 'acessos_filial_quantidade_check' },
+        });
+        await expect(inserirContagem(f, 12, 1, -1)).rejects.toMatchObject({
+          parent: { code: '23514', constraint: 'acessos_filial_cliques_whatsapp_check' },
+        });
+      });
+
+      it('E o upsert de acesso continua gravando com cliques 0 e o do clique soma na mesma linha', async () => {
+        const f = await semear();
+        const upsertAcesso = `INSERT INTO acessos_filial (tenant_id, filial_id, data, hora, quantidade)
+          VALUES (:tenantId, :filialId, '2026-12-08', 9, 1)
+          ON CONFLICT (filial_id, data, hora) DO UPDATE SET quantidade = acessos_filial.quantidade + 1`;
+        const upsertClique = `INSERT INTO acessos_filial (tenant_id, filial_id, data, hora, quantidade, cliques_whatsapp)
+          VALUES (:tenantId, :filialId, '2026-12-08', 9, 0, 1)
+          ON CONFLICT (filial_id, data, hora) DO UPDATE SET cliques_whatsapp = acessos_filial.cliques_whatsapp + 1`;
+        await sql(upsertClique, f);
+        await sql(upsertAcesso, f);
+        await sql(upsertClique, f);
+        const [linhas] = await sql('SELECT hora, quantidade, cliques_whatsapp FROM acessos_filial');
+        expect(linhas).toEqual([{ hora: 9, quantidade: 1, cliques_whatsapp: 2 }]);
+      });
+
+      it('E o down apaga só as linhas sem acesso, volta o CHECK quantidade > 0, e o up de novo funciona', async () => {
+        const f = await semear();
+        await inserirContagem(f, 9, 3, 1);
+        await inserirContagem(f, 10, 0, 2);
+        await banco.migrador.down({ to: MIGRATION_CLIQUES });
+        const [linhas] = await sql('SELECT hora, quantidade FROM acessos_filial');
+        expect(linhas).toEqual([{ hora: 9, quantidade: 3 }]);
+        expect(await colunas('acessos_filial', ['cliques_whatsapp'])).toEqual([]);
+        expect((await checks('acessos_filial')).map((c) => c.def)).toContain('CHECK ((quantidade > 0))');
+        await expect(banco.migrador.up()).resolves.toEqual([
+          expect.objectContaining({ name: MIGRATION_CLIQUES }),
+        ]);
+        expect(await colunas('acessos_filial', ['cliques_whatsapp'])).toHaveLength(1);
+      });
     });
   });
 

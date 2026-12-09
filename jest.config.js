@@ -34,7 +34,8 @@ module.exports = {
     {
       ...base,
       displayName: 'unit',
-      testMatch: ['<rootDir>/src/**/*.spec.ts'],
+      // test/helpers/__tests__: travas puras do banco de testes (SEC-3), sem banco
+      testMatch: ['<rootDir>/src/**/*.spec.ts', '<rootDir>/test/helpers/__tests__/*.spec.ts'],
       setupFilesAfterEnv: ['<rootDir>/test/helpers/jest-unit.setup.ts'],
     },
     {

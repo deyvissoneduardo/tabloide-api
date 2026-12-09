@@ -54,7 +54,7 @@ ON CONFLICT (lojista_id) DO UPDATE
 
 Push na branch principal gera deploy de produção na Vercel; outras branches geram preview. O build roda `scripts/vercel-build.sh`:
 
-1. `npm run typecheck` e `npm test` (unitários). Falhou, não publica. Lint e `test:int` (Docker) ficam locais.
+1. `npm run typecheck` e `npm test` (unitários). Falhou, não publica. Lint e `test:int` (projeto Supabase de testes) ficam locais.
 2. Só em produção: `npm run db:migrate` com `DATABASE_URL_MIGRATIONS` (porta 5432). Preview não migra, porque usa o mesmo banco.
 3. `npm run build`; a Vercel troca o tráfego para o novo deploy quando ele fica pronto.
 

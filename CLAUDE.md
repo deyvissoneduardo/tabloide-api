@@ -7,13 +7,13 @@ API do Tabloide Digital: lojistas (tenants) cadastram filiais, panfletos, catego
 - NestJS 11 + TypeScript 5.9 estrito (CommonJS), Node 22 (`.nvmrc`), npm (`package-lock.json`).
 - Postgres 16 + Sequelize 6 / `sequelize-typescript`; migrations JS via `sequelize-cli`.
 - DTOs: `class-validator`/`class-transformer`. Env: `zod` em `src/config/env.schema.ts`.
-- Testes: Jest 29 + ts-jest, supertest, Testcontainers (Postgres). Deploy: Vercel (`vercel.json`, build em `scripts/vercel-build.sh`).
+- Testes: Jest 29 + ts-jest, supertest; integração num projeto Supabase só de testes (`DATABASE_URL_TESTE`). Sem Docker. Deploy: Vercel (`vercel.json`, build em `scripts/vercel-build.sh`).
 - NÃO usar: TypeORM/Prisma/Mongoose, zod em DTO, class-validator em env, `process.env` fora de `src/config` (use `AppConfig`).
 
 ## Como rodar
-- Install `npm ci` · Banco local `npm run db:up && npm run db:migrate` · Dev `npm run start:dev`
+- Install `npm ci` · Migrations `npm run db:migrate` (no Supabase do `.env`) · Dev `npm run start:dev`
 - Lint `npm run lint` · Typecheck `npm run typecheck` · Build `npm run build`
-- Unit `npm test` · Cobertura `npm run test:cov` · Integração `npm run test:int` (precisa de Docker)
+- Unit `npm test` · Cobertura `npm run test:cov` · Integração `npm run test:int` (precisa de `DATABASE_URL_TESTE` em `.env.teste`; faz TRUNCATE, NUNCA aponte para dev/produção)
 
 ## Regras de comportamento (não negocie)
 1. **Incerteza → leia o arquivo ou rode `grep`. Nunca chute.** Se não achou (função, campo, API, arquivo), diga que não achou.

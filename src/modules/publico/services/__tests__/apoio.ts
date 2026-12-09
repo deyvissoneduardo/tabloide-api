@@ -23,6 +23,8 @@ export function umaFilialPublica() {
     endereco: umEndereco(),
     fusoHorario: 'America/Sao_Paulo',
     sePanfleto: false,
+    whatsapp: null,
+    whatsappMensagem: null,
     lojista: {
       nomeFantasia: 'Mercado Bom Preço',
       logoPath: null,
@@ -37,6 +39,11 @@ export function umaFilialPublica() {
     },
     comFuso(fuso: string) {
       filial.fusoHorario = fuso;
+      return builder;
+    },
+    comWhatsapp(whatsapp: string | null, whatsappMensagem: string | null = null) {
+      filial.whatsapp = whatsapp;
+      filial.whatsappMensagem = whatsappMensagem;
       return builder;
     },
     comSePanfleto(valor = true) {
@@ -71,5 +78,6 @@ export const umaPaginaPronta = (dados: Partial<PaginaPublicaPronta> = {}): Pagin
   fuso: 'America/Sao_Paulo',
   tenantId: 't1',
   filialId: 'f1',
+  temWhatsapp: false,
   ...dados,
 });

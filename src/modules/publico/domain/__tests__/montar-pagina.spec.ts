@@ -9,6 +9,8 @@ const FILIAL: FilialPublicaRow = {
   endereco: umEndereco(),
   fusoHorario: 'America/Sao_Paulo',
   sePanfleto: false,
+  whatsapp: null,
+  whatsappMensagem: null,
   lojista: {
     nomeFantasia: 'M',
     logoPath: null,

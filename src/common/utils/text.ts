@@ -8,6 +8,20 @@ export function normalizarEspacos(s: string): string {
   return s.trim().replace(/\s+/g, ' ');
 }
 
+/**
+ * Texto de várias linhas: \r\n vira \n, cada linha e o texto são aparados e no máximo
+ * 2 linhas em branco seguidas sobrevivem. Os espaços internos de cada linha ficam como estão.
+ */
+export function normalizarMultilinha(s: string): string {
+  return s
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((linha) => linha.trim())
+    .join('\n')
+    .replace(/\n{4,}/g, '\n\n\n')
+    .trim();
+}
+
 export function normalizarEmail(s: string): string {
   return s.trim().toLowerCase();
 }

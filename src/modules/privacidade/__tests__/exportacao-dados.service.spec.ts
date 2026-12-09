@@ -65,6 +65,18 @@ describe('Funcionalidade: Exportação dos dados do lojista (LGPD art. 18, II e 
     }
   });
 
+  it('Cenário: Dado filiais com WhatsApp, então o SQL exporta o número e a mensagem (RN62)', async () => {
+    respostas({
+      lojistas: [{ id: 't1', logoPath: null }],
+      filiais: [{ id: 'f1', whatsapp: '+5511987654321', whatsappMensagem: null }],
+    });
+    const exportado = await service.exportar('t1');
+    const sqlFiliais = query.mock.calls.map(([sql]) => sql as string).find((s) => /FROM filiais/.test(s));
+    expect(sqlFiliais).toContain('f.whatsapp,');
+    expect(sqlFiliais).toContain('f.whatsapp_mensagem AS "whatsappMensagem"');
+    expect(exportado.filiais).toEqual([{ id: 'f1', whatsapp: '+5511987654321', whatsappMensagem: null }]);
+  });
+
   it('Cenário: Dado lojista inexistente, então RECURSO_NAO_ENCONTRADO sem consultar o resto', async () => {
     respostas({});
     await expect(service.exportar('t1')).rejects.toMatchObject({ codigo: CodigoErro.RECURSO_NAO_ENCONTRADO });

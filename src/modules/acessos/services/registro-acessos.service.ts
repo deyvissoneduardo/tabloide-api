@@ -5,6 +5,7 @@ import { ClockService } from '../../../common/clock/clock.service';
 import { mensagemDeErro } from '../../../common/errors/mensagem-de-erro';
 import { MetricasService } from '../../../common/observabilidade/metricas.service';
 import { dataEHoraNoFuso } from '../../../common/utils/date-only';
+import { gravarComLimite } from '../../../common/utils/gravar-com-limite';
 
 /** D5: a página espera a gravação no máximo isto; depois responde sem ela. */
 export const REGISTRO_ACESSO_TIMEOUT_MS = 250;
@@ -22,8 +23,6 @@ export interface AcessoAoRegistrar {
   fuso: string;
 }
 
-const ESTOUROU = Symbol('estourou');
-
 /**
  * Conta um acesso à página pública (RN50–RN52), no fuso da filial (D6). Nunca rejeita:
  * erro ou estouro de tempo viram métrica e log, e a página responde normalmente (D5).
@@ -40,19 +39,13 @@ export class RegistroAcessosService {
   ) {}
 
   async registrar(acesso: AcessoAoRegistrar): Promise<void> {
-    let timer: NodeJS.Timeout | undefined;
     try {
       const { data, hora } = dataEHoraNoFuso(acesso.fuso, this.clock.agora());
       const gravacao = this.sequelize.query(SQL_REGISTRAR, {
         replacements: { tenantId: acesso.tenantId, filialId: acesso.filialId, data, hora },
         type: QueryTypes.INSERT,
       });
-      // a query segue no banco depois do estouro; o resultado tardio é descartado sem rejeição solta
-      gravacao.catch(() => undefined);
-      const limite = new Promise<typeof ESTOUROU>((resolve) => {
-        timer = setTimeout(() => resolve(ESTOUROU), REGISTRO_ACESSO_TIMEOUT_MS);
-      });
-      if ((await Promise.race([gravacao, limite])) === ESTOUROU) {
+      if ((await gravarComLimite(gravacao, REGISTRO_ACESSO_TIMEOUT_MS)) === 'timeout') {
         this.metricas.contarFalhaRegistroAcesso('timeout');
         this.logger.warn({ evento: 'acesso.registro_timeout', filialId: acesso.filialId });
         return;
@@ -65,8 +58,6 @@ export class RegistroAcessosService {
         filialId: acesso.filialId,
         erro: mensagemDeErro(err),
       });
-    } finally {
-      clearTimeout(timer);
     }
   }
 }

@@ -2,12 +2,15 @@ import { gzipSync } from 'node:zlib';
 import type { INestApplication } from '@nestjs/common';
 import { criarAppDeController } from '../../../../test/helpers/app-de-controller';
 import { RegistroAcessosService } from '../../acessos/services/registro-acessos.service';
+import { AppConfig } from '../../../config/app.config';
+import { RegistroCliquesWhatsappService } from '../../acessos/services/registro-cliques-whatsapp.service';
 import { PublicoController } from '../controllers/publico.controller';
 import { paginaNaoEncontrada, PublicoService } from '../services/publico.service';
 
 describe('Funcionalidade: Respostas HTTP da página pública', () => {
   const publico = { obterPagina: jest.fn() };
   const registroAcessos = { registrar: jest.fn() };
+  const registroCliques = { registrar: jest.fn() };
   let app: INestApplication;
   let http: Awaited<ReturnType<typeof criarAppDeController>>['http'];
 
@@ -17,6 +20,8 @@ describe('Funcionalidade: Respostas HTTP da página pública', () => {
       providers: [
         { provide: PublicoService, useValue: publico },
         { provide: RegistroAcessosService, useValue: registroAcessos },
+        { provide: RegistroCliquesWhatsappService, useValue: registroCliques },
+        { provide: AppConfig, useValue: { publicBaseUrl: 'https://tabloide.app' } },
       ],
     }));
   });
@@ -29,8 +34,10 @@ describe('Funcionalidade: Respostas HTTP da página pública', () => {
       tenantId: 't1',
       filialId: 'f1',
       fuso: 'America/Sao_Paulo',
+      temWhatsapp: true,
     });
     registroAcessos.registrar.mockResolvedValue(undefined);
+    registroCliques.registrar.mockResolvedValue(undefined);
   });
   afterAll(() => app.close());
 
@@ -155,6 +162,84 @@ describe('Funcionalidade: Respostas HTTP da página pública', () => {
       await new Promise((r) => setTimeout(r, 20));
       liberar();
       expect((await pendente).status).toBe(200);
+    });
+  });
+
+  describe('Funcionalidade: contar o clique no WhatsApp (RN64, D7–D10)', () => {
+    const NAVEGADOR = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) Safari/604.1';
+    const post = () =>
+      http().post('/v1/publico/filiais/k7Qm2xPa/cliques-whatsapp').set('Content-Type', 'text/plain');
+
+    it('Dado um navegador, então 204 sem corpo, no-store, e registra com os dados da página', async () => {
+      const r = await post().set('User-Agent', NAVEGADOR).send('');
+      expect(r.status).toBe(204);
+      expect(r.text).toBe('');
+      expect(r.headers['cache-control']).toBe('no-store');
+      expect(publico.obterPagina).toHaveBeenCalledWith('k7Qm2xPa');
+      expect(registroCliques.registrar).toHaveBeenCalledWith({
+        tenantId: 't1',
+        filialId: 'f1',
+        fuso: 'America/Sao_Paulo',
+      });
+      expect(registroAcessos.registrar).not.toHaveBeenCalled();
+    });
+
+    it('E o corpo é ignorado: um tenantId enviado pelo cliente não é usado', async () => {
+      await post()
+        .set('User-Agent', NAVEGADOR)
+        .set('Content-Type', 'application/json')
+        .send({ tenantId: 'outro', filialId: 'outra' })
+        .expect(204);
+      expect(registroCliques.registrar).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 't1' }));
+    });
+
+    it.each([
+      ['robô', (r: ReturnType<typeof post>) => r.set('User-Agent', 'WhatsApp/2.0')],
+      ['sem user-agent', (r: ReturnType<typeof post>) => r.set('User-Agent', '')],
+      [
+        'origem=painel',
+        (r: ReturnType<typeof post>) => r.set('User-Agent', NAVEGADOR).query({ origem: 'painel' }),
+      ],
+    ])('Dado %s, então 204 e não registra', async (_nome, montar) => {
+      expect((await montar(post())).status).toBe(204);
+      expect(registroCliques.registrar).not.toHaveBeenCalled();
+    });
+
+    it('Dado Origin da própria página pública, então registra (SEC-5)', async () => {
+      await post().set('User-Agent', NAVEGADOR).set('Origin', 'https://tabloide.app').expect(204);
+      expect(registroCliques.registrar).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['https://malicioso.com', 'null'])(
+      'Dado Origin %s, então 204 e não registra (SEC-5)',
+      async (origin) => {
+        await post().set('User-Agent', NAVEGADOR).set('Origin', origin).expect(204);
+        expect(registroCliques.registrar).not.toHaveBeenCalled();
+      },
+    );
+
+    it('Dado uma filial sem WhatsApp, então 204 e não registra (D8)', async () => {
+      publico.obterPagina.mockResolvedValue({ ...(await publico.obterPagina()), temWhatsapp: false });
+      expect((await post().set('User-Agent', NAVEGADOR)).status).toBe(204);
+      expect(registroCliques.registrar).not.toHaveBeenCalled();
+    });
+
+    it('Dado código inexistente ou lojista inativo, então o mesmo 404 do GET (RN35)', async () => {
+      publico.obterPagina.mockRejectedValue(paginaNaoEncontrada());
+      const r = await post().set('User-Agent', NAVEGADOR);
+      expect(r.status).toBe(404);
+      expect(r.body).toEqual({
+        erro: { codigo: 'RECURSO_NAO_ENCONTRADO', mensagem: 'Página não encontrada.' },
+      });
+      expect(registroCliques.registrar).not.toHaveBeenCalled();
+    });
+
+    it('Dado GET na rota do clique, então não conta (só POST)', async () => {
+      const r = await http()
+        .get('/v1/publico/filiais/k7Qm2xPa/cliques-whatsapp')
+        .set('User-Agent', NAVEGADOR);
+      expect(r.status).toBe(404);
+      expect(registroCliques.registrar).not.toHaveBeenCalled();
     });
   });
 });

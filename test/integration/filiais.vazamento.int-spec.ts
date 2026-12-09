@@ -47,6 +47,29 @@ describe('Funcionalidade: Isolamento de filiais entre lojistas (RNF04)', () => {
     ],
   });
 
+  // RN62: o lojista B não lê nem edita o WhatsApp da filial do lojista A
+  descreverVazamentoEntreTenants(() => ({ app, tokenA: tokenB, tokenB: tokenA }), {
+    nome: 'WhatsApp da filial',
+    criarComo: (token) =>
+      criarFilial(app, token, { whatsapp: '(11) 98765-4321', whatsappMensagem: 'Mensagem do dono' }),
+    lerComo: async (token, id) =>
+      (await app.http().get(`/v1/painel/filiais/${id}`).set(comToken(token))).body,
+    rotas: [
+      { metodo: 'get', caminho: (id) => `/v1/painel/filiais/${id}` },
+      {
+        metodo: 'patch',
+        caminho: (id) => `/v1/painel/filiais/${id}`,
+        corpo: { whatsapp: '(21) 99999-8888' },
+      },
+      { metodo: 'patch', caminho: (id) => `/v1/painel/filiais/${id}`, corpo: { whatsapp: null } },
+      {
+        metodo: 'patch',
+        caminho: (id) => `/v1/painel/filiais/${id}`,
+        corpo: { whatsappMensagem: 'Invadida' },
+      },
+    ],
+  });
+
   describe('Cenário: listagem não mostra filiais de outro lojista', () => {
     it('Então nenhum item é de B e o total conta só as de A', async () => {
       const deB = await criarFilial(app, tokenB);

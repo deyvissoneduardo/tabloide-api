@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
-import type { Observable } from 'rxjs';
+import { of, type Observable } from 'rxjs';
 import { AppError } from '../../../common/errors/app.error';
 import { CodigoErro } from '../../../common/errors/codigos-erro';
 import { AppConfig } from '../../../config/app.config';
@@ -59,7 +59,9 @@ export function criarUploadInterceptor({
 
     async intercept(ctx: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
       try {
-        await this.multer.intercept(ctx, { handle: () => undefined as never });
+        // só o parse do multer interessa aqui; desde o platform-express 11.2.9 o interceptor dele faz
+        // next.handle().pipe(...), então o handle falso precisa devolver um Observable
+        await this.multer.intercept(ctx, { handle: () => of(undefined) });
       } catch (err) {
         throw this.traduzir(err);
       }

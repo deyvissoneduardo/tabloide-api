@@ -9,7 +9,7 @@ import { encerrarBanco, iniciarBanco, limparBanco, type BancoDeTeste } from '../
 /** Relógio: 2026-11-09T15:00Z = 12h de 09/11 em São Paulo e 11h em Manaus. */
 const AGORA = new Date('2026-11-09T15:00:00Z');
 
-describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57)', () => {
+describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57, RN65, RN66)', () => {
   let banco: BancoDeTeste;
   let app: AppDeTeste;
   let lojista: LojistaCriado;
@@ -25,6 +25,18 @@ describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57)', () =
       banco.sequelize,
       { tenantId: lojista.id, filialId },
       acessos.map(([data, hora, quantidade]) => ({ data, hora, quantidade })),
+    );
+  /** [data, hora, acessos, cliques no WhatsApp] (RN64). */
+  const semearComCliques = (filialId: string, linhas: Array<[string, number, number, number]>) =>
+    criarAcessos(
+      banco.sequelize,
+      { tenantId: lojista.id, filialId },
+      linhas.map(([data, hora, quantidade, cliquesWhatsapp]) => ({
+        data,
+        hora,
+        quantidade,
+        cliquesWhatsapp,
+      })),
     );
   const excluirFilial = (id: string) =>
     sql(`UPDATE filiais SET deleted_at = '2026-11-06T12:00:00Z' WHERE id = :id`, { id });
@@ -74,18 +86,18 @@ describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57)', () =
       expect(r.body.intervalo).toEqual({ inicio: '2026-11-03', fim: '2026-11-09' });
       expect(r.body.total).toBe(20);
       expect(r.body.porFilial).toEqual([
-        { filialId: centro.id, nome: 'Centro', excluida: false, total: 15 },
-        { filialId: manaus.id, nome: 'Manaus', excluida: false, total: 3 },
-        { filialId: antiga.id, nome: 'Loja antiga', excluida: true, total: 2 },
+        { filialId: centro.id, nome: 'Centro', excluida: false, total: 15, cliquesWhatsapp: 0 },
+        { filialId: manaus.id, nome: 'Manaus', excluida: false, total: 3, cliquesWhatsapp: 0 },
+        { filialId: antiga.id, nome: 'Loja antiga', excluida: true, total: 2, cliquesWhatsapp: 0 },
       ]);
       expect(r.body.porDia).toEqual([
-        { data: '2026-11-03', total: 5 },
-        { data: '2026-11-04', total: 0 },
-        { data: '2026-11-05', total: 2 },
-        { data: '2026-11-06', total: 0 },
-        { data: '2026-11-07', total: 0 },
-        { data: '2026-11-08', total: 3 },
-        { data: '2026-11-09', total: 10 },
+        { data: '2026-11-03', total: 5, cliquesWhatsapp: 0 },
+        { data: '2026-11-04', total: 0, cliquesWhatsapp: 0 },
+        { data: '2026-11-05', total: 2, cliquesWhatsapp: 0 },
+        { data: '2026-11-06', total: 0, cliquesWhatsapp: 0 },
+        { data: '2026-11-07', total: 0, cliquesWhatsapp: 0 },
+        { data: '2026-11-08', total: 3, cliquesWhatsapp: 0 },
+        { data: '2026-11-09', total: 10, cliquesWhatsapp: 0 },
       ]);
       expect(r.body.iniciosPanfleto).toEqual([{ data: '2026-11-05', filialId: centro.id }]);
       expect(r.body.pico).toEqual({ disponivel: false, minimo: 100, porHora: null, porDiaSemana: null });
@@ -117,7 +129,7 @@ describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57)', () =
       await semear(manaus.id, [['2026-11-09', 9, 4]]);
       const r = await resumo({ periodo: 1, filialId: manaus.id }).expect(200);
       expect(r.body.total).toBe(4);
-      expect(r.body.porDia).toEqual([{ data: '2026-11-09', total: 4 }]);
+      expect(r.body.porDia).toEqual([{ data: '2026-11-09', total: 4, cliquesWhatsapp: 0 }]);
       expect(r.body.porFilial.map((f: { total: number }) => f.total)).toEqual([7, 4]);
     });
 
@@ -131,12 +143,82 @@ describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57)', () =
         nome: 'Manaus',
         excluida: true,
         total: 4,
+        cliquesWhatsapp: 0,
       });
     });
 
     it('E responde 404 para filial inexistente', async () => {
       const r = await resumo({ filialId: uuidv7() }).expect(404);
       expect(r.body.erro.codigo).toBe('RECURSO_NAO_ENCONTRADO');
+    });
+  });
+
+  describe('Funcionalidade: cliques no resumo de acessos (RN65, RN66)', () => {
+    describe('Cenário: 100 acessos e 5 cliques no período', () => {
+      it('Então cliquesWhatsapp = 5, taxaCliqueWhatsapp = 5 e as séries por filial e por dia', async () => {
+        await semearComCliques(centro.id, [
+          ['2026-11-08', 10, 60, 2],
+          ['2026-11-09', 9, 40, 3],
+        ]);
+        const r = await resumo({ periodo: 7 }).expect(200);
+        expect(r.body).toMatchObject({ total: 100, cliquesWhatsapp: 5, taxaCliqueWhatsapp: 5 });
+        expect(r.body.porFilial[0]).toEqual({
+          filialId: centro.id,
+          nome: 'Centro',
+          excluida: false,
+          total: 100,
+          cliquesWhatsapp: 5,
+        });
+        expect(r.body.porDia.slice(-2)).toEqual([
+          { data: '2026-11-08', total: 60, cliquesWhatsapp: 2 },
+          { data: '2026-11-09', total: 40, cliquesWhatsapp: 3 },
+        ]);
+      });
+    });
+
+    describe('Cenário: 0 acessos e 0 cliques', () => {
+      it('Então taxaCliqueWhatsapp = null', async () => {
+        const r = await resumo({ periodo: 7 }).expect(200);
+        expect(r.body).toMatchObject({ total: 0, cliquesWhatsapp: 0, taxaCliqueWhatsapp: null });
+      });
+    });
+
+    describe('Cenário: filtro de filial', () => {
+      it('Então cliquesWhatsapp respeita o filtro, e o ranking não', async () => {
+        await semearComCliques(centro.id, [['2026-11-09', 9, 10, 4]]);
+        await semearComCliques(manaus.id, [['2026-11-09', 9, 20, 1]]);
+        const r = await resumo({ periodo: 1, filialId: manaus.id }).expect(200);
+        expect(r.body).toMatchObject({ total: 20, cliquesWhatsapp: 1, taxaCliqueWhatsapp: 5 });
+        expect(r.body.porFilial.map((f: { cliquesWhatsapp: number }) => f.cliquesWhatsapp)).toEqual([1, 4]);
+      });
+    });
+
+    describe('Cenário: filial excluída só com cliques no período', () => {
+      it('Então ela aparece no ranking (RN66)', async () => {
+        const antiga = await criarFilial(app, lojista.token, { nome: 'Loja antiga' });
+        await semearComCliques(antiga.id, [['2026-11-05', 8, 0, 2]]);
+        await excluirFilial(antiga.id);
+        const r = await resumo({ periodo: 7 }).expect(200);
+        expect(r.body.porFilial).toContainEqual({
+          filialId: antiga.id,
+          nome: 'Loja antiga',
+          excluida: true,
+          total: 0,
+          cliquesWhatsapp: 2,
+        });
+      });
+    });
+
+    describe('Cenário: linha só de clique não altera acessos nem pico', () => {
+      it('Então total e pico continuam só de acessos', async () => {
+        await semear(centro.id, [['2026-11-09', 9, 100]]);
+        const antes = (await resumo({ periodo: 7 }).expect(200)).body;
+        await semearComCliques(centro.id, [['2026-11-09', 22, 0, 7]]);
+        const depois = (await resumo({ periodo: 7 }).expect(200)).body;
+        expect(depois.total).toBe(antes.total);
+        expect(depois.pico).toEqual(antes.pico);
+        expect(depois.cliquesWhatsapp).toBe(7);
+      });
     });
   });
 

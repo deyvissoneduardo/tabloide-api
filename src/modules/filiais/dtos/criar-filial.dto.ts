@@ -10,7 +10,13 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { NormalizarEspacos } from '../../../common/validators/transformacoes';
+import {
+  NormalizarEspacos,
+  TextoOpcionalMultilinha,
+  WhatsappOpcional,
+} from '../../../common/validators/transformacoes';
+import { IsWhatsappBr } from '../../../common/validators/validadores';
+import { MENSAGEM_TAMANHO_WHATSAPP, WHATSAPP_MENSAGEM_MAX } from '../domain/whatsapp-filial';
 import { EnderecoFilialDto } from './endereco-filial.dto';
 
 export class CriarFilialDto {
@@ -35,4 +41,17 @@ export class CriarFilialDto {
   @ValidateIf((o: CriarFilialDto) => o.sePanfleto !== undefined)
   @IsBoolean({ message: 'sePanfleto deve ser verdadeiro ou falso.' })
   sePanfleto?: boolean;
+
+  /** RN62: opcional; com máscara ou sem, é gravado como +55DDDNÚMERO. "" é o mesmo que ausente. */
+  @WhatsappOpcional()
+  @IsOptional()
+  @IsWhatsappBr()
+  whatsapp?: string;
+
+  /** RN62: texto livre, várias linhas, até 500. Ausente, "" ou só espaços = texto padrão. */
+  @TextoOpcionalMultilinha()
+  @IsOptional()
+  @IsString({ message: MENSAGEM_TAMANHO_WHATSAPP })
+  @MaxLength(WHATSAPP_MENSAGEM_MAX, { message: MENSAGEM_TAMANHO_WHATSAPP })
+  whatsappMensagem?: string;
 }
