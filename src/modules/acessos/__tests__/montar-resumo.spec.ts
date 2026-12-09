@@ -1,5 +1,5 @@
 import type { DataISO } from '../../../common/utils/date-only';
-import { montarResumo, type EntradaResumo } from '../domain/montar-resumo';
+import { montarResumo, taxaDeClique, type EntradaResumo } from '../domain/montar-resumo';
 
 const d = (s: string) => s as DataISO;
 
@@ -14,25 +14,28 @@ const entrada = (parcial: Partial<EntradaResumo> = {}): EntradaResumo => ({
   ...parcial,
 });
 
-describe('Funcionalidade: montar o resumo de acessos (RN54, RN57)', () => {
+const t = (acessos: number, cliques = 0) => ({ acessos, cliques });
+
+describe('Funcionalidade: montar o resumo de acessos (RN54, RN57, RN65, RN66)', () => {
   describe('Cenário: dias sem acesso no meio do período', () => {
     it('Então porDia é contínuo, com 0 nos buracos, e total é a soma', () => {
       const r = montarResumo(
         entrada({
           porData: [
-            { data: d('2026-11-01'), total: 3 },
-            { data: d('2026-11-04'), total: 5 },
+            { data: d('2026-11-01'), total: 3, cliques: 1 },
+            { data: d('2026-11-04'), total: 5, cliques: 0 },
           ],
         }),
       );
       expect(r.porDia).toEqual([
-        { data: '2026-11-01', total: 3 },
-        { data: '2026-11-02', total: 0 },
-        { data: '2026-11-03', total: 0 },
-        { data: '2026-11-04', total: 5 },
-        { data: '2026-11-05', total: 0 },
+        { data: '2026-11-01', total: 3, cliquesWhatsapp: 1 },
+        { data: '2026-11-02', total: 0, cliquesWhatsapp: 0 },
+        { data: '2026-11-03', total: 0, cliquesWhatsapp: 0 },
+        { data: '2026-11-04', total: 5, cliquesWhatsapp: 0 },
+        { data: '2026-11-05', total: 0, cliquesWhatsapp: 0 },
       ]);
       expect(r.total).toBe(8);
+      expect(r.cliquesWhatsapp).toBe(1);
     });
   });
 
@@ -48,31 +51,91 @@ describe('Funcionalidade: montar o resumo de acessos (RN54, RN57)', () => {
             { id: 'y', nome: 'Antiga com acesso', excluida: true },
           ],
           totaisPorFilial: new Map([
-            ['a', 10],
-            ['b', 10],
-            ['y', 2],
+            ['a', t(10, 1)],
+            ['b', t(10)],
+            ['y', t(2)],
           ]),
         }),
       );
       expect(r.porFilial).toEqual([
-        { filialId: 'b', nome: 'Bairro Novo', excluida: false, total: 10 },
-        { filialId: 'a', nome: 'Centro', excluida: false, total: 10 },
-        { filialId: 'y', nome: 'Antiga com acesso', excluida: true, total: 2 },
-        { filialId: 'c', nome: 'Água Branca', excluida: false, total: 0 },
+        { filialId: 'b', nome: 'Bairro Novo', excluida: false, total: 10, cliquesWhatsapp: 0 },
+        { filialId: 'a', nome: 'Centro', excluida: false, total: 10, cliquesWhatsapp: 1 },
+        { filialId: 'y', nome: 'Antiga com acesso', excluida: true, total: 2, cliquesWhatsapp: 0 },
+        { filialId: 'c', nome: 'Água Branca', excluida: false, total: 0, cliquesWhatsapp: 0 },
       ]);
+    });
+
+    it('E a filial excluída só com cliques no período aparece (RN66), ordenada por acessos', () => {
+      const r = montarResumo(
+        entrada({
+          filiais: [
+            { id: 'a', nome: 'Centro', excluida: false },
+            { id: 'z', nome: 'Antiga só com cliques', excluida: true },
+          ],
+          totaisPorFilial: new Map([
+            ['a', t(1)],
+            ['z', t(0, 3)],
+          ]),
+        }),
+      );
+      expect(r.porFilial).toEqual([
+        { filialId: 'a', nome: 'Centro', excluida: false, total: 1, cliquesWhatsapp: 0 },
+        { filialId: 'z', nome: 'Antiga só com cliques', excluida: true, total: 0, cliquesWhatsapp: 3 },
+      ]);
+    });
+  });
+
+  describe('Cenário: cliques no WhatsApp e taxa de clique (RN65)', () => {
+    it('Dado 100 acessos e 5 cliques, então cliquesWhatsapp = 5 e taxa = 5', () => {
+      const r = montarResumo(
+        entrada({
+          porData: [
+            { data: d('2026-11-01'), total: 60, cliques: 2 },
+            { data: d('2026-11-03'), total: 40, cliques: 3 },
+          ],
+        }),
+      );
+      expect(r.cliquesWhatsapp).toBe(5);
+      expect(r.taxaCliqueWhatsapp).toBe(5);
+    });
+
+    it('Dado 0 acessos e 0 cliques, então taxa null', () => {
+      const r = montarResumo(entrada());
+      expect(r.cliquesWhatsapp).toBe(0);
+      expect(r.taxaCliqueWhatsapp).toBeNull();
+    });
+
+    it('Dado só cliques (0 acessos), então taxa null e cliques contados', () => {
+      const r = montarResumo(entrada({ porData: [{ data: d('2026-11-02'), total: 0, cliques: 2 }] }));
+      expect(r.cliquesWhatsapp).toBe(2);
+      expect(r.taxaCliqueWhatsapp).toBeNull();
+    });
+
+    it.each([
+      [42, 1000, 4.2],
+      [1, 3, 33.3],
+      [2, 3, 66.7],
+      [7, 2, 350],
+    ])('Dado %i cliques e %i acessos, então taxa %d (1 casa, sem limite em 100)', (cliques, acessos, taxa) =>
+      expect(taxaDeClique(cliques, acessos)).toBe(taxa),
+    );
+
+    it('E o pico continua só de acessos: cliques não mudam a disponibilidade', () => {
+      const r = montarResumo(entrada({ porData: [{ data: d('2026-11-01'), total: 99, cliques: 50 }] }));
+      expect(r.pico.disponivel).toBe(false);
     });
   });
 
   describe('Esquema do Cenário: horário de pico só com volume mínimo', () => {
     it('Dado 99 acessos, então indisponível e vetores null', () => {
-      const r = montarResumo(entrada({ porData: [{ data: d('2026-11-01'), total: 99 }] }));
+      const r = montarResumo(entrada({ porData: [{ data: d('2026-11-01'), total: 99, cliques: 0 }] }));
       expect(r.pico).toEqual({ disponivel: false, minimo: 100, porHora: null, porDiaSemana: null });
     });
 
     it('Dado 100 acessos, então 24 horas e 7 dias, com ISODOW 1 (segunda) no índice 0', () => {
       const r = montarResumo(
         entrada({
-          porData: [{ data: d('2026-11-01'), total: 100 }],
+          porData: [{ data: d('2026-11-01'), total: 100, cliques: 0 }],
           porHora: [
             { hora: 0, total: 1 },
             { hora: 23, total: 99 },

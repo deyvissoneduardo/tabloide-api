@@ -61,8 +61,28 @@ describe('Funcionalidade: isolamento dos acessos entre lojistas (RNF04)', () => 
       const r = await resumo(b.token).expect(200);
       expect(r.body.total).toBe(3);
       expect(r.body.porFilial).toEqual([
-        { filialId: filialB.id, nome: 'Só de B', excluida: false, total: 3 },
+        { filialId: filialB.id, nome: 'Só de B', excluida: false, total: 3, cliquesWhatsapp: 0 },
       ]);
+    });
+  });
+
+  describe('Cenário: cliques no WhatsApp de A nunca entram no resumo de B (RN64, RNF04)', () => {
+    it('Então cliquesWhatsapp, porFilial e porDia de B só têm os cliques de B', async () => {
+      const filialA = await criarFilial(app, a.token, { nome: 'Cliques de A' });
+      const filialB = await criarFilial(app, b.token, { nome: 'Cliques de B' });
+      await criarAcessos(banco.sequelize, { tenantId: a.id, filialId: filialA.id }, [
+        { data: '2026-10-18', hora: 10, quantidade: 0, cliquesWhatsapp: 40 },
+      ]);
+      await criarAcessos(banco.sequelize, { tenantId: b.id, filialId: filialB.id }, [
+        { data: '2026-10-18', hora: 10, quantidade: 2, cliquesWhatsapp: 1 },
+      ]);
+      const r = await resumo(b.token).expect(200);
+      expect(r.body.cliquesWhatsapp).toBe(1);
+      expect(r.body.porDia).toEqual([{ data: '2026-10-18', total: expect.any(Number), cliquesWhatsapp: 1 }]);
+      expect(r.body.porFilial.map((f: { filialId: string }) => f.filialId)).not.toContain(filialA.id);
+      expect(r.body.porFilial.find((f: { filialId: string }) => f.filialId === filialB.id)).toMatchObject({
+        cliquesWhatsapp: 1,
+      });
     });
   });
 });

@@ -110,6 +110,8 @@ describe('Funcionalidade: Gestão de filiais', () => {
           fusoHorario: 'America/Sao_Paulo',
           codigoPublico: 'k7Qm2xPa',
           sePanfleto: false,
+          whatsapp: null,
+          whatsappMensagem: null,
         });
         expect(dados).not.toHaveProperty('endereco');
         expect(opcoes).toEqual({ transaction: t });
@@ -136,12 +138,12 @@ describe('Funcionalidade: Gestão de filiais', () => {
 
       it('E o id é UUID v7', () => expect(ehUuid(filial.id) && versaoUuid(filial.id)).toBe(7));
 
-      it('E a auditoria registra a criação do fuso', () =>
+      it('E a auditoria registra a criação do fuso e do WhatsApp (nulo não gera linha)', () =>
         expect(auditoria.registrarCriacao).toHaveBeenCalledWith(
           'T1',
           'FILIAL',
           filial.id,
-          { fusoHorario: 'America/Sao_Paulo' },
+          { fusoHorario: 'America/Sao_Paulo', whatsapp: null, whatsappMensagem: null },
           CAMPOS_AUDITADOS.FILIAL,
           { transaction: t },
         ));
@@ -154,6 +156,29 @@ describe('Funcionalidade: Gestão de filiais', () => {
       it('Então create recebe sePanfleto true', async () => {
         await service.criar('T1', { nome: 'Centro', endereco: ENDERECO, sePanfleto: true });
         expect(filialModel.create.mock.calls[0]![0]).toMatchObject({ sePanfleto: true });
+      });
+    });
+
+    describe('Cenário: cria filial com WhatsApp e mensagem (RN62)', () => {
+      it('Então create recebe os dois campos e a auditoria registra os dois', async () => {
+        const filial = await service.criar('T1', {
+          nome: 'Centro',
+          endereco: ENDERECO,
+          whatsapp: '+5511987654321',
+          whatsappMensagem: 'Oi!',
+        });
+        expect(filialModel.create.mock.calls[0]![0]).toMatchObject({
+          whatsapp: '+5511987654321',
+          whatsappMensagem: 'Oi!',
+        });
+        expect(auditoria.registrarCriacao).toHaveBeenCalledWith(
+          'T1',
+          'FILIAL',
+          filial.id,
+          { fusoHorario: 'America/Sao_Paulo', whatsapp: '+5511987654321', whatsappMensagem: 'Oi!' },
+          CAMPOS_AUDITADOS.FILIAL,
+          { transaction: t },
+        );
       });
     });
 
@@ -283,6 +308,7 @@ describe('Funcionalidade: Gestão de filiais', () => {
         expect(opcoes.order[0][0].val).toBe('nome COLLATE "pt-BR-x-icu"');
         expect(opcoes.order[1]).toEqual(['id', 'ASC']);
         expect(opcoes.attributes).toContain('sePanfleto');
+        expect(opcoes.attributes).toEqual(expect.arrayContaining(['whatsapp', 'whatsappMensagem']));
         expect(opcoes.attributes).not.toContain('tenantId');
         expect(opcoes.attributes).not.toContain('deletedAt');
       });
@@ -425,6 +451,56 @@ describe('Funcionalidade: Gestão de filiais', () => {
           'F1',
           { fusoHorario: 'America/Sao_Paulo' },
           { fusoHorario: 'America/Manaus' },
+          CAMPOS_AUDITADOS.FILIAL,
+          { transaction: t },
+        );
+      });
+    });
+
+    describe('Cenário: remove o número e mantém a mensagem (D3, D14)', () => {
+      it('Então grava só whatsapp null, audita a remoção e emite o evento que invalida a página', async () => {
+        const filial = umaFilial({ whatsapp: '+5511987654321', whatsappMensagem: 'Oi!' });
+        filialModel.findOne.mockResolvedValue(filial);
+
+        await service.editar('T1', 'F1', { whatsapp: null });
+
+        expect(filial.set).toHaveBeenCalledWith({ whatsapp: null });
+        expect(filial.whatsappMensagem).toBe('Oi!');
+        expect(auditoria.registrarAlteracoes).toHaveBeenCalledWith(
+          'T1',
+          'FILIAL',
+          'F1',
+          { whatsapp: '+5511987654321' },
+          { whatsapp: null },
+          CAMPOS_AUDITADOS.FILIAL,
+          { transaction: t },
+        );
+        expect(eventos.emit).toHaveBeenCalledWith(EVENTO, { tenantId: 'T1', filialId: 'F1' });
+      });
+    });
+
+    describe('Cenário: troca o número e a mensagem junto com o fuso (RN62)', () => {
+      it('Então grava os três e audita antes e depois de cada um', async () => {
+        const filial = umaFilial({ whatsapp: null, whatsappMensagem: null });
+        filialModel.findOne.mockResolvedValue(filial);
+
+        await service.editar('T1', 'F1', {
+          fusoHorario: 'America/Manaus',
+          whatsapp: '+5511987654321',
+          whatsappMensagem: 'Nova',
+        });
+
+        expect(filial.set).toHaveBeenCalledWith({
+          fusoHorario: 'America/Manaus',
+          whatsapp: '+5511987654321',
+          whatsappMensagem: 'Nova',
+        });
+        expect(auditoria.registrarAlteracoes).toHaveBeenCalledWith(
+          'T1',
+          'FILIAL',
+          'F1',
+          { fusoHorario: 'America/Sao_Paulo', whatsapp: null, whatsappMensagem: null },
+          { fusoHorario: 'America/Manaus', whatsapp: '+5511987654321', whatsappMensagem: 'Nova' },
           CAMPOS_AUDITADOS.FILIAL,
           { transaction: t },
         );

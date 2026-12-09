@@ -36,12 +36,14 @@ describe('Funcionalidade: consultas do painel de acessos (D9)', () => {
 
   describe('Cenário: totais por filial', () => {
     it('Então monta o VALUES por replacements, nunca concatenando valores', async () => {
-      sequelize.query.mockResolvedValue([{ filialId: 'f1', total: 9 }]);
+      sequelize.query.mockResolvedValue([{ filialId: 'f1', acessos: 9, cliques: 2 }]);
       const totais = await query.totaisPorFilial('t1', INTERVALOS);
-      expect(totais).toEqual(new Map([['f1', 9]]));
+      expect(totais).toEqual(new Map([['f1', { acessos: 9, cliques: 2 }]]));
       const [sql, { replacements }] = chamada();
       expect(sql).toContain('(CAST(:id1 AS uuid), CAST(:i1 AS date), CAST(:f1 AS date))');
       expect(sql).not.toContain('2026-11-01');
+      expect(sql).toContain('SUM(a.quantidade)::int AS acessos');
+      expect(sql).toContain('SUM(a.cliques_whatsapp)::int AS cliques');
       expect(replacements).toEqual({
         tenantId: 't1',
         id0: 'f1',
@@ -57,17 +59,19 @@ describe('Funcionalidade: consultas do painel de acessos (D9)', () => {
   describe('Cenário: agregados por GROUPING SETS', () => {
     it('Então separa as linhas por data, hora e dia da semana', async () => {
       sequelize.query.mockResolvedValue([
-        { data: '2026-11-02', hora: null, diaSemana: 1, gData: 0, gHora: 1, total: 5 },
-        { data: null, hora: 9, diaSemana: null, gData: 1, gHora: 0, total: 5 },
-        { data: null, hora: null, diaSemana: 1, gData: 1, gHora: 1, total: 5 },
+        { data: '2026-11-02', hora: null, diaSemana: 1, gData: 0, gHora: 1, total: 5, cliques: 2 },
+        { data: null, hora: 9, diaSemana: null, gData: 1, gHora: 0, total: 5, cliques: 2 },
+        { data: null, hora: null, diaSemana: 1, gData: 1, gHora: 1, total: 5, cliques: 2 },
       ]);
       const r = await query.agregados('t1', INTERVALOS, 'f1');
+      // RN64/D12: cliques só por data; hora e dia da semana (pico) continuam só com acessos
       expect(r).toEqual({
-        porData: [{ data: '2026-11-02', total: 5 }],
+        porData: [{ data: '2026-11-02', total: 5, cliques: 2 }],
         porHora: [{ hora: 9, total: 5 }],
         porDiaSemana: [{ diaSemana: 1, total: 5 }],
       });
       expect(chamada()[0]).toContain('GROUPING SETS');
+      expect(chamada()[0]).toContain('SUM(a.cliques_whatsapp)::int AS cliques');
       expect(chamada()[1].replacements.filialId).toBe('f1');
     });
 
@@ -86,6 +90,9 @@ describe('Funcionalidade: consultas do painel de acessos (D9)', () => {
       ]);
       expect(r).toEqual(new Map([['p1', 0]]));
       expect(chamada()[0]).toContain('LEFT JOIN acessos_filial');
+      // RN64: a soma por panfleto é só de acessos
+      expect(chamada()[0]).toContain('SUM(a.quantidade)');
+      expect(chamada()[0]).not.toContain('cliques_whatsapp');
       expect(chamada()[1].replacements).toEqual(
         expect.objectContaining({ tenantId: 't1', filialId: 'f1', id0: 'p1' }),
       );

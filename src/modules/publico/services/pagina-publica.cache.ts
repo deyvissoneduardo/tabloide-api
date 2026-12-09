@@ -20,6 +20,8 @@ export interface PaginaPublicaPronta {
   fuso: string;
   tenantId: string;
   filialId: string;
+  /** RN63/D8: o POST do clique só conta com WhatsApp; fica fora do corpo e do ETag. */
+  temWhatsapp: boolean;
 }
 
 export type ResultadoCache = { tipo: 'positivo'; pagina: PaginaPublicaPronta } | { tipo: 'negativo' };

@@ -1,6 +1,18 @@
-import { Controller, Get, Headers, Param, Req, Res } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Header,
+  Headers,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
 import {
   ApiHeader,
+  ApiNoContentResponse,
   ApiNotModifiedResponse,
   ApiOkResponse,
   ApiOperation,
@@ -14,7 +26,10 @@ import { CodigoErro } from '../../../common/errors/codigos-erro';
 import { ApiRespostasDeErro } from '../../../common/swagger/respostas.decorator';
 import { LimitarRequisicoes } from '../../../common/throttle/limites-de-requisicao';
 import { ehAcessoContavel } from '../../acessos/domain/acesso-contavel';
+import { ehCliqueContavel, origemDaUrl, origemDoCliqueAceita } from '../../acessos/domain/clique-contavel';
 import { RegistroAcessosService } from '../../acessos/services/registro-acessos.service';
+import { RegistroCliquesWhatsappService } from '../../acessos/services/registro-cliques-whatsapp.service';
+import { AppConfig } from '../../../config/app.config';
 import { ifNoneMatchContem } from '../domain/etag';
 import { PublicoService } from '../services/publico.service';
 import { PaginaPublicaJson } from '../views/pagina-publica.view';
@@ -28,10 +43,17 @@ export const CACHE_CONTROL_PAGINA = 'public, max-age=30, stale-while-revalidate=
 @LimitarRequisicoes('publico')
 @Controller('publico')
 export class PublicoController {
+  /** SEC-5: a única origem de onde o clique conta (a página pública). */
+  private readonly origemPublica: string | null;
+
   constructor(
     private readonly publico: PublicoService,
     private readonly registroAcessos: RegistroAcessosService,
-  ) {}
+    private readonly registroCliques: RegistroCliquesWhatsappService,
+    config: AppConfig,
+  ) {
+    this.origemPublica = origemDaUrl(config.publicBaseUrl);
+  }
 
   /** HEAD também é atendido: o Express responde HEAD nas rotas GET. */
   @Get('filiais/:codigo')
@@ -86,5 +108,41 @@ export class PublicoController {
       return;
     }
     res.send(pagina.corpo);
+  }
+
+  /**
+   * RN64: toque no botão de WhatsApp, enviado por navigator.sendBeacon (corpo ignorado). A filial é
+   * resolvida pelo mesmo obterPagina (cache): código inexistente ou lojista inativo dá o mesmo 404
+   * do GET (RN35, D8). Existindo, é sempre 204, conte ou não (robô, origem=painel, sem WhatsApp,
+   * Origin de outro site, timeout ou erro de gravação), para não revelar nada além do que o GET mostra.
+   */
+  @Post('filiais/:codigo/cliques-whatsapp')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Conta um clique no botão de WhatsApp da página pública (RN64)' })
+  @ApiParam({ name: 'codigo', description: 'Código público da filial (o mesmo do QR Code)' })
+  @ApiQuery({
+    name: 'origem',
+    required: false,
+    enum: ['painel'],
+    description:
+      'painel = o lojista vendo a própria página: o clique não conta (RN50). Outro valor é ignorado.',
+  })
+  @ApiNoContentResponse({ description: 'Sem corpo, tenha o clique contado ou não' })
+  @ApiRespostasDeErro(CodigoErro.RECURSO_NAO_ENCONTRADO, CodigoErro.MUITAS_TENTATIVAS)
+  async registrarCliqueWhatsapp(@Param('codigo') codigo: string, @Req() req: Request): Promise<void> {
+    const pagina = await this.publico.obterPagina(codigo);
+    if (
+      pagina.temWhatsapp &&
+      origemDoCliqueAceita(req.get('origin'), this.origemPublica) &&
+      ehCliqueContavel({ metodo: req.method, userAgent: req.get('user-agent'), origem: req.query.origem })
+    ) {
+      // nunca rejeita e tem limite de tempo (D10): a função não congela antes de gravar
+      await this.registroCliques.registrar({
+        tenantId: pagina.tenantId,
+        filialId: pagina.filialId,
+        fuso: pagina.fuso,
+      });
+    }
   }
 }

@@ -4,6 +4,8 @@ import { validate } from 'class-validator';
 import { RedefinirSenhaDto } from '../../../modules/admin/dtos/redefinir-senha.dto';
 import { LoginDto } from '../../../modules/auth/dtos/login.dto';
 import { CadastrarLojistaDto } from '../../../modules/lojistas/dtos/cadastrar-lojista.dto';
+import { CriarFilialDto } from '../../../modules/filiais/dtos/criar-filial.dto';
+import { EditarFilialDto } from '../../../modules/filiais/dtos/editar-filial.dto';
 import { EditarLojistaDto } from '../../../modules/lojistas/dtos/editar-lojista.dto';
 import { CodigoErro } from '../../errors/codigos-erro';
 import { errosDeValidacaoParaAppError } from '../../errors/validacao';
@@ -210,6 +212,122 @@ describe('Funcionalidade: Validação do login e da redefinição de senha', () 
     it('Então não há erros', async () => {
       const { campos } = await validar(RedefinirSenhaDto, { novaSenha: 'novaSenha123' });
       expect(campos).toEqual({});
+    });
+  });
+});
+
+describe('Funcionalidade: Validação do WhatsApp da filial (RN62)', () => {
+  const endereco = {
+    cep: '01310100',
+    logradouro: 'Rua das Flores',
+    numero: '120',
+    bairro: 'Centro',
+    cidade: 'São Paulo',
+    uf: 'SP',
+  };
+  const filial = (extra: object) => ({ nome: 'Centro', endereco, ...extra });
+  const MENSAGEM_ERRO = 'A mensagem do WhatsApp deve ter até 500 caracteres.';
+
+  describe.each([
+    ['celular com máscara', '(11) 98765-4321', '+5511987654321'],
+    ['fixo com máscara', '(11) 3456-7890', '+551134567890'],
+    ['celular já com +55', '+55 11 98765-4321', '+5511987654321'],
+  ])('Esquema do Cenário: número válido (%s)', (_rotulo, entrada, gravado) => {
+    it(`Então não há erros e o número vira ${gravado}`, async () => {
+      const { instancia, campos } = await validar(CriarFilialDto, filial({ whatsapp: entrada }));
+      expect(campos).toEqual({});
+      expect(instancia.whatsapp).toBe(gravado);
+    });
+  });
+
+  describe.each([
+    ['sem DDD', '98765-4321'],
+    ['DDD com zero', '(01) 98765-4321'],
+    ['celular sem o 9', '(11) 88765-4321'],
+    ['número', 11987654321],
+  ])('Esquema do Cenário: número inválido (%s)', (_rotulo, entrada) => {
+    it('Então há erro em whatsapp com a mensagem do contrato', async () => {
+      const { campos } = await validar(CriarFilialDto, filial({ whatsapp: entrada }));
+      expect(campos.whatsapp).toEqual(['Informe um WhatsApp válido com DDD.']);
+    });
+  });
+
+  describe('Cenário: número e mensagem vazios no cadastro', () => {
+    it('Então são aceitos e ficam ausentes (o service grava null)', async () => {
+      const { instancia, campos } = await validar(
+        CriarFilialDto,
+        filial({ whatsapp: '  ', whatsappMensagem: ' \n ' }),
+      );
+      expect(campos).toEqual({});
+      expect(instancia.whatsapp).toBeUndefined();
+      expect(instancia.whatsappMensagem).toBeUndefined();
+    });
+  });
+
+  describe('Cenário: mensagem com 500 caracteres', () => {
+    it('Então não há erros', async () => {
+      const { campos } = await validar(CriarFilialDto, filial({ whatsappMensagem: 'x'.repeat(500) }));
+      expect(campos).toEqual({});
+    });
+  });
+
+  describe('Cenário: mensagem com 501 caracteres', () => {
+    it('Então há erro em whatsappMensagem', async () => {
+      const { campos } = await validar(CriarFilialDto, filial({ whatsappMensagem: 'x'.repeat(501) }));
+      expect(campos.whatsappMensagem).toEqual([MENSAGEM_ERRO]);
+    });
+  });
+
+  describe('Cenário: mensagem que não é texto', () => {
+    it('Então há erro em whatsappMensagem', async () => {
+      const { campos } = await validar(EditarFilialDto, { whatsappMensagem: 42 });
+      expect(campos.whatsappMensagem).toContain(MENSAGEM_ERRO);
+    });
+  });
+
+  describe('Cenário: quebra de linha preservada (TextoOpcionalMultilinha)', () => {
+    it('Então \\r\\n vira \\n, as linhas são aparadas e os espaços internos ficam', async () => {
+      const { instancia, campos } = await validar(
+        CriarFilialDto,
+        filial({ whatsappMensagem: '  Olá!  \r\n\r\n\r\n\r\n  Vi as  ofertas.  ' }),
+      );
+      expect(campos).toEqual({});
+      expect(instancia.whatsappMensagem).toBe('Olá!\n\n\nVi as  ofertas.');
+    });
+  });
+
+  describe('Cenário: edição com null limpa (D14)', () => {
+    it('Então whatsapp e whatsappMensagem null são aceitos e contam como campo informado', async () => {
+      const { instancia, campos } = await validar(EditarFilialDto, {
+        whatsapp: null,
+        whatsappMensagem: null,
+      });
+      expect(campos).toEqual({});
+      expect(instancia.whatsapp).toBeNull();
+      expect(instancia.whatsappMensagem).toBeNull();
+    });
+  });
+
+  describe('Cenário: edição com textos vazios', () => {
+    it('Então "" e só espaços viram null', async () => {
+      const { instancia, campos } = await validar(EditarFilialDto, { whatsapp: '', whatsappMensagem: '   ' });
+      expect(campos).toEqual({});
+      expect(instancia.whatsapp).toBeNull();
+      expect(instancia.whatsappMensagem).toBeNull();
+    });
+  });
+
+  describe('Cenário: edição com número inválido', () => {
+    it('Então há erro em whatsapp', async () => {
+      const { campos } = await validar(EditarFilialDto, { whatsapp: '1234' });
+      expect(campos.whatsapp).toEqual(['Informe um WhatsApp válido com DDD.']);
+    });
+  });
+
+  describe('Cenário: edição com mensagem de 501 caracteres', () => {
+    it('Então há erro em whatsappMensagem', async () => {
+      const { campos } = await validar(EditarFilialDto, { whatsappMensagem: 'y'.repeat(501) });
+      expect(campos.whatsappMensagem).toEqual([MENSAGEM_ERRO]);
     });
   });
 });

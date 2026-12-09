@@ -4,13 +4,15 @@ import { ClsService } from 'nestjs-cls';
 import type { Transaction } from 'sequelize';
 import { v7 as uuidv7 } from 'uuid';
 import { ClockService } from '../../../common/clock/clock.service';
+import { valorParaAuditoria } from '../domain/valor-auditado';
 import { AuditoriaAlteracao, type EntidadeAuditada } from '../models/auditoria-alteracao.model';
 
 export type ValorAuditavel = string | number | null | undefined;
 type Valores = Record<string, ValorAuditavel>;
 
 export const CAMPOS_AUDITADOS = {
-  FILIAL: ['fusoHorario'],
+  /** RN62: WhatsApp gravado mascarado e mensagem só como marcador (valor-auditado.ts, LGPD). */
+  FILIAL: ['fusoHorario', 'whatsapp', 'whatsappMensagem'],
   PANFLETO: ['dataInicio', 'dataLimite', 'imagemPath'],
   PRODUTO: ['precoPromocionalCentavos', 'precoOriginalCentavos', 'dataInicio', 'dataLimite'],
 } as const satisfies Record<EntidadeAuditada, readonly string[]>;
@@ -52,8 +54,19 @@ export class AuditoriaService {
         valorAnterior: serializar(antes[campo]),
         valorNovo: serializar(depois[campo]),
       }))
+      // compara os valores reais: dois textos diferentes viram o mesmo marcador depois de sanitizar
       .filter((l) => l.valorAnterior !== l.valorNovo)
-      .map((l) => ({ id: uuidv7(), tenantId, entidade, entidadeId, alteradoEm, requestId, ...l }));
+      .map((l) => ({
+        id: uuidv7(),
+        tenantId,
+        entidade,
+        entidadeId,
+        alteradoEm,
+        requestId,
+        campo: l.campo,
+        valorAnterior: valorParaAuditoria(entidade, l.campo, l.valorAnterior),
+        valorNovo: valorParaAuditoria(entidade, l.campo, l.valorNovo),
+      }));
 
     if (linhas.length === 0) return 0;
     await this.model.bulkCreate(linhas, { transaction: opts.transaction, returning: false, validate: false });

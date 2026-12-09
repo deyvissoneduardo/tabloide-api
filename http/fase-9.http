@@ -13,3 +13,76 @@ X-Admin-Key: {{adminKey}}
 ### Admin: exportar os dados do lojista em JSON (LGPD art. 18, II e V)
 GET {{base}}/admin/lojistas/{{lojistaId}}/dados
 X-Admin-Key: {{adminKey}}
+
+# ---------------------------------------------------------------------------------------------
+# WhatsApp por filial (RN62–RN66). Contratos: docs/plano_whatsapp_filial/api.md §3.
+
+### Login
+# @name login
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "ana@bompreco.com.br", "senha": "senhaForte1" }
+
+@token = {{login.response.body.token}}
+
+### Criar filial com WhatsApp (com máscara; gravado como +5511987654321) e mensagem de várias linhas
+# @name filialWhatsapp
+POST {{base}}/painel/filiais
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "nome": "Centro",
+  "endereco": { "cep": "01310-100", "logradouro": "Av. Paulista", "numero": "1000", "bairro": "Bela Vista", "cidade": "São Paulo", "uf": "SP" },
+  "whatsapp": "(11) 98765-4321",
+  "whatsappMensagem": "Olá!\nVi o tabloide e quero saber mais."
+}
+
+@filialWhatsappId = {{filialWhatsapp.response.body.id}}
+@codigoWhatsapp = {{filialWhatsapp.response.body.codigoPublico}}
+
+### Editar: mensagem em branco volta ao texto padrão (whatsappMensagem fica null)
+PATCH {{base}}/painel/filiais/{{filialWhatsappId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "whatsappMensagem": "   " }
+
+### Editar: remover o número (a página deixa de mostrar o botão; a mensagem é mantida)
+PATCH {{base}}/painel/filiais/{{filialWhatsappId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "whatsapp": null }
+
+### Editar: número inválido (400 "Informe um WhatsApp válido com DDD.")
+PATCH {{base}}/painel/filiais/{{filialWhatsappId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "whatsapp": "98765-4321" }
+
+### Editar: número de volta
+PATCH {{base}}/painel/filiais/{{filialWhatsappId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "whatsapp": "(11) 98765-4321" }
+
+### Página pública: filial.whatsapp = { numero: "5511987654321", mensagem } (ausente sem número)
+GET {{base}}/publico/filiais/{{codigoWhatsapp}}
+
+### Clique no botão de WhatsApp: 204 e conta 1 clique (como o navigator.sendBeacon manda)
+POST {{base}}/publico/filiais/{{codigoWhatsapp}}/cliques-whatsapp
+Content-Type: text/plain
+User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) Safari/604.1
+
+### Clique aberto pelo painel: 204 e não conta (RN50)
+POST {{base}}/publico/filiais/{{codigoWhatsapp}}/cliques-whatsapp?origem=painel
+Content-Type: text/plain
+User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) Safari/604.1
+
+### Resumo do painel com cliquesWhatsapp, taxaCliqueWhatsapp e as séries por filial e por dia
+GET {{base}}/painel/acessos?periodo=7
+Authorization: Bearer {{token}}

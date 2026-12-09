@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { ApiDataISO } from '../../../common/swagger/data-iso.decorator';
 import type { DataISO } from '../../../common/utils/date-only';
+import { mensagemWhatsappEfetiva, numeroParaWaMe } from '../../filiais/domain/whatsapp-filial';
 import { EnderecoFilialView, enderecoView } from '../../filiais/views/filial.view';
 import type { AparenciaDaPagina, PaginaPublica, ProdutoRow } from '../domain/montar-pagina';
 
@@ -64,11 +65,22 @@ export class AparenciaPublicaJson {
   banner!: BannerPublicoJson | null;
 }
 
+/** RN63: botão flutuante; o front monta https://wa.me/<numero>?text=<mensagem>. */
+export class WhatsappPublicoJson {
+  /** Sem o "+", pronto para o wa.me (D4). */
+  @ApiProperty({ example: '5511987654321' })
+  numero!: string;
+  /** Já resolvida: a da filial ou o texto padrão (D2). Pode ter quebras de linha. */
+  mensagem!: string;
+}
+
 export class FilialPublicaJson {
   nome!: string;
   /** null em filial anterior ao endereço estruturado. */
   @ApiProperty({ type: () => EnderecoFilialView, nullable: true })
   endereco!: EnderecoFilialView | null;
+  /** RN63: só quando a filial tem WhatsApp; ausente = sem botão. */
+  whatsapp?: WhatsappPublicoJson;
 }
 
 export class PanfletoPublicoJson {
@@ -166,7 +178,20 @@ export function paginaPublicaView(
       corSecundaria: pagina.aparencia.coresEscolhidas.secundaria,
     },
     sePanfleto,
-    filial: { nome: filial.nome, endereco: enderecoView(filial.endereco) },
+    filial: {
+      nome: filial.nome,
+      endereco: enderecoView(filial.endereco),
+      // RN63/D3: a mensagem guardada só sai com número; o WhatsApp do lojista nunca é usado
+      ...seHouver<'whatsapp', WhatsappPublicoJson>(
+        'whatsapp',
+        filial.whatsapp
+          ? {
+              numero: numeroParaWaMe(filial.whatsapp),
+              mensagem: mensagemWhatsappEfetiva(filial.whatsappMensagem),
+            }
+          : null,
+      ),
+    },
     panfleto: panfleto && {
       tipo: panfleto.tipoArquivo,
       arquivoUrl: url(panfleto.imagemPath),

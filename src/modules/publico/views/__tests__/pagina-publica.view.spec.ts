@@ -7,6 +7,7 @@ import {
   type PanfletoRow,
   type ProdutoRow,
 } from '../../domain/montar-pagina';
+import { MENSAGEM_WHATSAPP_PADRAO } from '../../../filiais/domain/whatsapp-filial';
 import { paginaPublicaView } from '../pagina-publica.view';
 
 const HOJE = '2026-10-18' as DataISO;
@@ -28,7 +29,13 @@ const umProduto = (dados: Partial<ProdutoRow> = {}): ProdutoRow => ({
 });
 
 const umaPagina = (
-  dados: { produtos?: ProdutoRow[]; panfleto?: PanfletoRow | null; lojista?: object } = {},
+  dados: {
+    produtos?: ProdutoRow[];
+    panfleto?: PanfletoRow | null;
+    lojista?: object;
+    whatsapp?: string | null;
+    whatsappMensagem?: string | null;
+  } = {},
 ) => {
   const lojista = {
     nomeFantasia: 'Mercado Bom Preço',
@@ -46,6 +53,8 @@ const umaPagina = (
       endereco: umEndereco(),
       fusoHorario: 'America/Sao_Paulo',
       sePanfleto: false,
+      whatsapp: dados.whatsapp ?? null,
+      whatsappMensagem: dados.whatsappMensagem ?? null,
       lojista,
     },
     panfleto,
@@ -194,6 +203,49 @@ describe('Funcionalidade: View pública com campos mínimos (RN28, RN31, RN32, R
       const pagina = umaPagina();
       pagina.filial.endereco = null;
       expect(paginaPublicaView(pagina, false, url, HOJE).filial).toEqual({ nome: 'Centro', endereco: null });
+    });
+  });
+
+  describe('Cenário: filial sem WhatsApp (RN63)', () => {
+    it('Então não existe a chave filial.whatsapp, mesmo com mensagem guardada (D3)', () => {
+      const json = paginaPublicaView(umaPagina({ whatsappMensagem: 'Oi!' }), false, url, HOJE);
+      expect(Object.keys(json.filial)).toEqual(['nome', 'endereco']);
+    });
+  });
+
+  describe('Cenário: filial com WhatsApp e mensagem nula (D2, D4)', () => {
+    it('Então o número sai sem "+" e a mensagem é o texto padrão', () =>
+      expect(
+        paginaPublicaView(umaPagina({ whatsapp: '+5511987654321' }), false, url, HOJE).filial.whatsapp,
+      ).toEqual({ numero: '5511987654321', mensagem: MENSAGEM_WHATSAPP_PADRAO }));
+  });
+
+  describe('Cenário: filial com WhatsApp e mensagem própria (RN62)', () => {
+    it('Então a mensagem é a do lojista, com as quebras de linha', () =>
+      expect(
+        paginaPublicaView(
+          umaPagina({ whatsapp: '+551134567890', whatsappMensagem: 'Oi!\nQuero o folheto.' }),
+          false,
+          url,
+          HOJE,
+        ).filial,
+      ).toEqual({
+        nome: 'Centro',
+        endereco: umEndereco(),
+        whatsapp: { numero: '551134567890', mensagem: 'Oi!\nQuero o folheto.' },
+      }));
+  });
+
+  describe('Cenário: o bloco whatsapp não vaza campos (RNF05)', () => {
+    it('Então só numero e mensagem, e o WhatsApp do lojista nunca aparece', () => {
+      const pagina = umaPagina({
+        whatsapp: '+5511987654321',
+        lojista: { whatsapp: '+5521999998888' },
+      });
+      const json = paginaPublicaView(pagina, false, url, HOJE);
+      expect(Object.keys(json.filial.whatsapp!).sort()).toEqual(['mensagem', 'numero']);
+      expect(Object.keys(json.lojista).sort()).toEqual(['corPrimaria', 'corSecundaria', 'logoUrl', 'nome']);
+      expect(JSON.stringify(json)).not.toContain('21999998888');
     });
   });
 

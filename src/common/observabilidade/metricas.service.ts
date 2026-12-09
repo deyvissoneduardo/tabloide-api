@@ -5,6 +5,8 @@ export type ResultadoCachePublico = 'hit' | 'miss' | 'negativo' | 'invalidado';
 
 export type MotivoFalhaRegistroAcesso = 'timeout' | 'erro';
 
+export type MotivoFalhaRegistroClique = MotivoFalhaRegistroAcesso;
+
 /** Registro próprio (não o global do prom-client): cada app de teste tem o seu. */
 @Injectable()
 export class MetricasService {
@@ -46,6 +48,21 @@ export class MetricasService {
     registers: [this.registro],
   });
 
+  /** RN64: cliques no botão de WhatsApp gravados em acessos_filial.cliques_whatsapp. */
+  readonly cliquesWhatsappRegistrados = new Counter({
+    name: 'cliques_whatsapp_registrados_total',
+    help: 'Cliques no botão de WhatsApp da página pública gravados',
+    registers: [this.registro],
+  });
+
+  /** O POST responde 204 mesmo assim (D10); a contagem daquele clique se perde. */
+  readonly cliquesWhatsappFalhas = new Counter({
+    name: 'cliques_whatsapp_registro_falhas_total',
+    help: 'Cliques no botão de WhatsApp não gravados, por motivo',
+    labelNames: ['motivo'],
+    registers: [this.registro],
+  });
+
   readonly poolEmUso = new Gauge({
     name: 'db_pool_em_uso',
     help: 'Conexões do pool em uso',
@@ -72,6 +89,14 @@ export class MetricasService {
 
   contarFalhaRegistroAcesso(motivo: MotivoFalhaRegistroAcesso): void {
     this.acessosFalhas.inc({ motivo });
+  }
+
+  contarCliqueWhatsappRegistrado(): void {
+    this.cliquesWhatsappRegistrados.inc();
+  }
+
+  contarFalhaRegistroCliqueWhatsapp(motivo: MotivoFalhaRegistroClique): void {
+    this.cliquesWhatsappFalhas.inc({ motivo });
   }
 
   async texto(): Promise<string> {
