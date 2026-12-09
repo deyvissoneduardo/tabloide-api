@@ -1,3 +1,4 @@
+import type { CreationOptional } from 'sequelize';
 import { Column, DataType, Model, PrimaryKey, Table } from 'sequelize-typescript';
 import { TenantScoped } from '../../../database/tenant-scoped.decorator';
 import type { DataISO } from '../../../common/utils/date-only';
@@ -8,7 +9,12 @@ export interface AtributosAcessoFilial {
   data: DataISO;
   hora: number;
   quantidade: number;
+  /** RN64: cliques no botão de WhatsApp na hora. Linha só de clique tem quantidade = 0. */
+  cliquesWhatsapp: number;
 }
+
+export type AtributosCriacaoAcessoFilial = Omit<AtributosAcessoFilial, 'cliquesWhatsapp'> &
+  Partial<Pick<AtributosAcessoFilial, 'cliquesWhatsapp'>>;
 
 /**
  * Acessos à página pública agregados por filial, data e hora locais (RN50–RN52). Sem dado pessoal.
@@ -17,7 +23,7 @@ export interface AtributosAcessoFilial {
  */
 @TenantScoped()
 @Table({ tableName: 'acessos_filial', timestamps: false, paranoid: false })
-export class AcessoFilial extends Model<AtributosAcessoFilial, AtributosAcessoFilial> {
+export class AcessoFilial extends Model<AtributosAcessoFilial, AtributosCriacaoAcessoFilial> {
   @Column(DataType.UUID)
   declare tenantId: string;
 
@@ -35,4 +41,7 @@ export class AcessoFilial extends Model<AtributosAcessoFilial, AtributosAcessoFi
 
   @Column(DataType.INTEGER)
   declare quantidade: number;
+
+  @Column(DataType.INTEGER)
+  declare cliquesWhatsapp: CreationOptional<number>;
 }

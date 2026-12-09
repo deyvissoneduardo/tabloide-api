@@ -11,6 +11,10 @@ export interface AtributosFilial {
   codigoPublico: string;
   /** RN44: mostrar só o panfleto vigente na página pública desta filial. */
   sePanfleto: boolean;
+  /** RN62: +55DDDNÚMERO; null = sem botão de WhatsApp na página pública (RN63). */
+  whatsapp: string | null;
+  /** RN62: mensagem pré-preenchida (até 500); null = texto padrão. */
+  whatsappMensagem: string | null;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
@@ -18,9 +22,9 @@ export interface AtributosFilial {
 
 export type AtributosCriacaoFilial = Omit<
   AtributosFilial,
-  'sePanfleto' | 'createdAt' | 'updatedAt' | 'deletedAt'
+  'sePanfleto' | 'whatsapp' | 'whatsappMensagem' | 'createdAt' | 'updatedAt' | 'deletedAt'
 > &
-  Partial<Pick<AtributosFilial, 'sePanfleto'>>;
+  Partial<Pick<AtributosFilial, 'sePanfleto' | 'whatsapp' | 'whatsappMensagem'>>;
 
 /** Vitrine independente do lojista (RN09–RN11). Exclusão lógica (RN25). */
 @TenantScoped()
@@ -44,6 +48,12 @@ export class Filial extends Model<AtributosFilial, AtributosCriacaoFilial> {
 
   @Column(DataType.BOOLEAN)
   declare sePanfleto: CreationOptional<boolean>;
+
+  @Column(DataType.STRING(20))
+  declare whatsapp: CreationOptional<string | null>;
+
+  @Column(DataType.STRING(500))
+  declare whatsappMensagem: CreationOptional<string | null>;
 
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
