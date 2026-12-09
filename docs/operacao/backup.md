@@ -23,10 +23,13 @@ Mensal, no primeiro domingo, e antes do go-live.
 ```bash
 BACKUP_S3_ENDPOINT=... AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
 BACKUP_AGE_IDENTITY=~/.config/tabloide/backup.key CODIGO_FILIAL_TESTE=<codigo> \
+DATABASE_URL_RESTAURACAO=postgres://<usuario>@<host>:5432/postgres \
 scripts/restaurar-backup.sh            # ou: scripts/restaurar-backup.sh 2026/11/01
 ```
 
-O script baixa e descriptografa o dump, restaura num Postgres 16 descartável, confere se as migrations estão em dia, roda as consultas de sanidade (lojistas, filiais e produtos ativos, filial de teste) e informa a duração.
+`DATABASE_URL_RESTAURACAO` é um banco **vazio** e descartável (ex.: um projeto Supabase só para isso). O script recusa o projeto de dev e aborta se o banco já tiver tabelas em `public`. **Não ponha a senha na URL** (ela aparece na lista de processos e no histórico): exporte `PGPASSWORD` só na sessão (`read -rs PGPASSWORD && export PGPASSWORD`) ou use `~/.pgpass` (`chmod 600`). SSL fica ligado por padrão; `DB_SSL_RESTAURACAO=false` só para um Postgres local sem TLS.
+
+O script baixa e descriptografa o dump, restaura numa transação única que para no primeiro erro (`pg_restore --exit-on-error --single-transaction --no-owner`), confere se as migrations estão em dia, roda as consultas de sanidade (lojistas, filiais e produtos ativos, filial de teste) e informa a duração.
 
 Metas: restauração completa em menos de 1 h (RTO); perda máxima de 24 h pela camada 2 (RPO). O PITR, se contratado, reduz o RPO.
 

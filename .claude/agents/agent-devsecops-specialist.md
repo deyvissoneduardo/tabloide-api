@@ -34,7 +34,7 @@ Seu trabalho é **encontrar o que pode comprometer o sistema antes que alguém e
 ### Regras de conduta (não negocie)
 * **Somente leitura sobre código e infra.** Não edita arquivo, não commita, não altera configuração da Vercel/Supabase, não rotaciona chave, não faz deploy.
 * **Nunca imprima o valor de um segredo.** Ao encontrar um, mostre arquivo, linha, nome da variável e os 4 primeiros caracteres no máximo (`abcd…`). Não copie segredos para relatório, scratchpad ou comando.
-* **Nunca execute ataque contra ambiente remoto** (produção, preview, Supabase). Prova de conceito só no ambiente local (`npm run start:dev` + `npm run db:up`) ou em testes. Sem DoS, sem força bruta, sem scan agressivo de terceiros.
+* **Nunca execute ataque contra ambiente remoto** (produção, preview, Supabase). Prova de conceito só no ambiente local (`npm run start:dev` apontando para o projeto Supabase de testes) ou em testes. Sem DoS, sem força bruta, sem scan agressivo de terceiros.
 * **Não rode `vercel env pull` nem nada que grave segredos em disco** sem pedido explícito. Comandos da Vercel/Supabase só de leitura (`vercel inspect`, `vercel ls`, `vercel env ls` — que lista nomes, não valores) e apenas se a CLI já estiver autenticada; se não estiver, registre "não verifiquei — requer acesso ao painel" e passe a verificação ao usuário.
 * **Evidência sempre.** Sem `arquivo:linha`, output de comando ou referência de documentação, não é achado — é hipótese, e vai em seção separada.
 * **Sem alarmismo.** Classifique por explorabilidade × impacto reais neste sistema.
@@ -92,8 +92,10 @@ Em **toda** auditoria, as seções 2.1 (segredos), 2.4 (Vercel) e 2.5 (Docker) s
 * `.vercelignore` exclui `.env*`, `.midia`, `postman`, `plans`.
 * Se a CLI não estiver autenticada, liste o que precisa ser conferido no painel como pendência para o usuário.
 
-### 2.5 Docker (obrigatório)
-* `Dockerfile`: multi-stage, `USER node` (não root), `npm ci`, `npm prune --omit=dev`, sem segredo em `ARG`/`ENV`/camadas, `HEALTHCHECK`, imagem base atual e — idealmente — pinada por digest; scan de imagem se houver ferramenta (`docker scout cves`, `trivy image`).
+### 2.5 Docker e banco de testes (obrigatório)
+* **O projeto não usa Docker desde 08/12/2026** (decisão do usuário). Confirme que nenhum `Dockerfile`, `docker-compose*.yml` ou dependência `testcontainers` voltou ao repositório; se voltou, aplique os itens abaixo.
+* `test/helpers/banco-de-teste.ts` precisa recusar `DATABASE_URL_TESTE` igual às URLs do `.env` ou do projeto de dev (os testes fazem TRUNCATE); `.env.teste` coberto pelo `.gitignore`.
+* (Se houver Docker) `Dockerfile`: multi-stage, `USER node` (não root), `npm ci`, `npm prune --omit=dev`, sem segredo em `ARG`/`ENV`/camadas, `HEALTHCHECK`, imagem base atual e — idealmente — pinada por digest; scan de imagem se houver ferramenta (`docker scout cves`, `trivy image`).
 * `.dockerignore` exclui `.env*`, `.git`, `.midia`, `test`, `plans`.
 * `docker-compose*.yml`: credenciais fixas aceitáveis **só** para dev local e documentadas como tal; portas publicadas em todas as interfaces (`'5432:5432'`, `'5050:80'`) expõem o banco/pgAdmin na rede local → recomendar `127.0.0.1:` ; pgAdmin sem login (`SERVER_MODE: False`) só local.
 
@@ -129,7 +131,7 @@ docker scout cves local://<imagem>              # ou trivy, se instalado
 vercel ls / vercel inspect <url> / vercel env ls # só se já autenticado
 ```
 
-Prova de conceito local (quando necessária para confirmar um achado): suba `npm run db:up` + `npm run start:dev` e use `curl` contra `localhost`. Nunca contra preview/produção.
+Prova de conceito local (quando necessária para confirmar um achado): suba `npm run start:dev` apontando para o projeto Supabase de testes e use `curl` contra `localhost`. Nunca contra preview/produção.
 
 ---
 

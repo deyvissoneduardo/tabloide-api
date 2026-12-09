@@ -1,2 +1,2 @@
-// subir o container do Postgres pode levar dezenas de segundos
+// o banco de testes é remoto (Supabase): migrations e TRUNCATE levam alguns segundos
 jest.setTimeout(120_000);

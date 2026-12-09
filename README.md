@@ -23,15 +23,14 @@ Os dados de um lojista nunca ficam visíveis para outro: toda consulta a tabela 
 ## Pré-requisitos
 
 - Node.js 22 (ver `.nvmrc`) e npm
-- Docker (Postgres local e testes de integração)
+- Um projeto Supabase para a aplicação (`.env`) e **outro, só de testes**, para `npm run test:int` (`.env.teste`). O projeto não usa Docker.
 
 ## Como subir
 
 ```bash
 npm ci
 cp .env.example .env
-npm run db:up        # Postgres 16 via docker compose
-npm run db:migrate
+npm run db:migrate   # aplica as migrations no Supabase do .env
 npm run start:dev    # http://localhost:3000/v1
 ```
 
@@ -41,7 +40,7 @@ Confira se subiu:
 curl http://localhost:3000/v1/saude/pronto
 ```
 
-Opcional, para inspecionar o banco: `docker compose up -d pgadmin` sobe o pgAdmin em [`http://localhost:5050`](http://localhost:5050), sem login e com o servidor `tabloide (local)` já cadastrado (senha do banco: `tabloide`).
+Para inspecionar o banco, use o SQL Editor ou o Table Editor do painel do Supabase.
 
 ## Configuração
 
@@ -77,9 +76,26 @@ Exemplos prontos de requisição, por fase:
 ```bash
 npm test             # unitários
 npm run test:cov     # unitários com gate de cobertura
-npm run test:int     # integração (sobe Postgres via Testcontainers; precisa de Docker)
+npm run test:int     # integração no projeto Supabase de testes (DATABASE_URL_TESTE em .env.teste)
 npm run lint
 npm run typecheck
+```
+
+Os testes de integração fazem `TRUNCATE` em todas as tabelas: `DATABASE_URL_TESTE` precisa ser um projeto Supabase **só de testes** (use o session pooler, porta 5432). Duas travas protegem os outros bancos (`test/helpers/trava-banco-de-teste.ts`):
+
+1. **Marcador no banco (obrigatório):** antes de qualquer migration ou `TRUNCATE`, o helper exige que o banco se declare de testes. Rode uma vez, no SQL Editor do projeto de testes:
+
+   ```sql
+   COMMENT ON DATABASE postgres IS 'tabloide-testes';
+   ```
+
+2. **Lista de proibição:** a URL de teste é recusada se apontar para o mesmo banco (host + porta + usuário + nome do banco) de alguma URL da aplicação (`.env`, `.env.local`, `.env.debug` ou `DATABASE_URL` do ambiente) ou tiver o ref do projeto de dev.
+
+Hoje o `.env` usa o banco `postgres` do Supabase de **homologação**, e os testes usam o banco irmão `tabloide_testes`, no mesmo projeto. Só o `tabloide_testes` tem o marcador, então os testes nunca apagam a homologação. Para recriar o banco de testes, no SQL Editor:
+
+```sql
+CREATE DATABASE tabloide_testes;
+COMMENT ON DATABASE tabloide_testes IS 'tabloide-testes';
 ```
 
 O teste de carga da página pública (k6) está descrito em [docs/operacao/carga.md](docs/operacao/carga.md).
