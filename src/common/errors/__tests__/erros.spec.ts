@@ -148,6 +148,15 @@ describe('Funcionalidade: Contrato de erros', () => {
       expect(painel.res.setHeader).not.toHaveBeenCalledWith('Cache-Control', expect.anything());
     });
 
+    it('Cenário: 404 público de HEAD também tem cache curto; o do POST do clique é no-store', () => {
+      const head = hostFalso('a', '/v1/publico/filiais/abc', 'HEAD');
+      filtro.catch(new AppError(CodigoErro.RECURSO_NAO_ENCONTRADO), head.host);
+      expect(head.res.setHeader).toHaveBeenCalledWith('Cache-Control', 'public, max-age=10');
+      const post = hostFalso('a', '/v1/publico/filiais/abc/cliques-whatsapp', 'POST');
+      filtro.catch(new AppError(CodigoErro.RECURSO_NAO_ENCONTRADO), post.host);
+      expect(post.res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    });
+
     it('Cenário: 404 de rota do Nest → RECURSO_NAO_ENCONTRADO', () => {
       const { host, res } = hostFalso();
       filtro.catch(new NotFoundException(), host);

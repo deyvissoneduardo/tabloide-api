@@ -165,6 +165,25 @@ describe('Funcionalidade: Documentação OpenAPI', () => {
       expect(pagina.categorias).toBeUndefined();
     });
 
+    it('E o WhatsApp da filial, o botão na pública, a rota do clique e os cliques no resumo (RN62–RN65)', () => {
+      for (const schema of ['FilialView', 'CriarFilialDto', 'EditarFilialDto']) {
+        const props = spec.components.schemas[schema]!.properties!;
+        expect(props.whatsapp).toBeDefined();
+        expect(props.whatsappMensagem).toBeDefined();
+      }
+      expect(spec.components.schemas.FilialPublicaJson!.properties!.whatsapp).toBeDefined();
+      expect(Object.keys(spec.components.schemas.WhatsappPublicoJson!.properties!).sort()).toEqual([
+        'mensagem',
+        'numero',
+      ]);
+      const clique = spec.paths['/v1/publico/filiais/{codigo}/cliques-whatsapp']!.post!;
+      expect(clique.security).toBeUndefined();
+      expect(clique.responses['204']).toBeDefined();
+      const resumo = spec.components.schemas.ResumoAcessosView!.properties!;
+      expect(resumo.cliquesWhatsapp).toBeDefined();
+      expect(resumo.taxaCliqueWhatsapp).toBeDefined();
+    });
+
     it('E a aparência da página tem as rotas do painel e o bloco aparencia na pública (RN46–RN48)', () => {
       const rota = spec.paths['/v1/painel/lojista/pagina']!;
       expect(rota.get!.security).toEqual([{ jwt: [] }]);

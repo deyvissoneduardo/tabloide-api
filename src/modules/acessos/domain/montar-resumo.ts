@@ -10,9 +10,10 @@ export interface FilialDoResumo {
 export interface EntradaResumo {
   intervalo: Intervalo;
   filiais: FilialDoResumo[];
-  /** Ignora o filtro de filial: é o ranking (RN54). */
-  totaisPorFilial: ReadonlyMap<string, number>;
-  porData: ReadonlyArray<{ data: DataISO; total: number }>;
+  /** Ignora o filtro de filial: é o ranking (RN54). Acessos (RN50) e cliques no WhatsApp (RN64). */
+  totaisPorFilial: ReadonlyMap<string, { acessos: number; cliques: number }>;
+  /** `cliques`: cliques no WhatsApp da data (RN65). */
+  porData: ReadonlyArray<{ data: DataISO; total: number; cliques: number }>;
   porHora: ReadonlyArray<{ hora: number; total: number }>;
   /** ISODOW: 1 = segunda … 7 = domingo. */
   porDiaSemana: ReadonlyArray<{ diaSemana: number; total: number }>;
@@ -22,32 +23,53 @@ export interface EntradaResumo {
 export interface ResumoAcessos {
   intervalo: Intervalo;
   total: number;
-  porFilial: Array<{ filialId: string; nome: string; excluida: boolean; total: number }>;
-  porDia: Array<{ data: DataISO; total: number }>;
+  /** RN65: respeita o filtro de filial, como o total. */
+  cliquesWhatsapp: number;
+  /** RN65: % com 1 casa (cliques ÷ acessos); null sem acessos. Pode passar de 100. */
+  taxaCliqueWhatsapp: number | null;
+  porFilial: Array<{
+    filialId: string;
+    nome: string;
+    excluida: boolean;
+    total: number;
+    cliquesWhatsapp: number;
+  }>;
+  porDia: Array<{ data: DataISO; total: number; cliquesWhatsapp: number }>;
   iniciosPanfleto: Array<{ data: DataISO; filialId: string }>;
   pico: { disponivel: boolean; minimo: number; porHora: number[] | null; porDiaSemana: number[] | null };
 }
 
 const porNome = new Intl.Collator('pt-BR', { sensitivity: 'base' });
 
-/** RN54/RN57: monta o resumo a partir dos agregados do banco. Puro. */
+/** RN65: percentual com 1 casa; sem acessos não há taxa. Não é limitado a 100 (vários cliques por acesso). */
+export function taxaDeClique(cliques: number, acessos: number): number | null {
+  return acessos === 0 ? null : Math.round((cliques / acessos) * 1000) / 10;
+}
+
+/** RN54/RN57/RN65: monta o resumo a partir dos agregados do banco. Puro. */
 export function montarResumo(e: EntradaResumo): ResumoAcessos {
-  const totalPorData = new Map(e.porData.map((x) => [x.data, x.total]));
+  const porDataDoBanco = new Map(e.porData.map((x) => [x.data, x]));
   const porDia = Array.from({ length: diasEntre(e.intervalo.inicio, e.intervalo.fim) + 1 }, (_, i) => {
     const data = somarDias(e.intervalo.inicio, i);
-    return { data, total: totalPorData.get(data) ?? 0 };
+    const doBanco = porDataDoBanco.get(data);
+    return { data, total: doBanco?.total ?? 0, cliquesWhatsapp: doBanco?.cliques ?? 0 };
   });
   const total = porDia.reduce((soma, d) => soma + d.total, 0);
+  const cliquesWhatsapp = porDia.reduce((soma, d) => soma + d.cliquesWhatsapp, 0);
 
-  // RN57: excluída só aparece se teve acesso no período
+  // RN57/RN66: excluída só aparece se teve acesso ou clique no período
   const porFilial = e.filiais
-    .map((f) => ({
-      filialId: f.id,
-      nome: f.nome,
-      excluida: f.excluida,
-      total: e.totaisPorFilial.get(f.id) ?? 0,
-    }))
-    .filter((f) => !f.excluida || f.total > 0)
+    .map((f) => {
+      const totais = e.totaisPorFilial.get(f.id);
+      return {
+        filialId: f.id,
+        nome: f.nome,
+        excluida: f.excluida,
+        total: totais?.acessos ?? 0,
+        cliquesWhatsapp: totais?.cliques ?? 0,
+      };
+    })
+    .filter((f) => !f.excluida || f.total > 0 || f.cliquesWhatsapp > 0)
     .sort((a, b) => b.total - a.total || porNome.compare(a.nome, b.nome));
 
   const disponivel = total >= MINIMO_ACESSOS_PICO;
@@ -59,6 +81,8 @@ export function montarResumo(e: EntradaResumo): ResumoAcessos {
   return {
     intervalo: e.intervalo,
     total,
+    cliquesWhatsapp,
+    taxaCliqueWhatsapp: taxaDeClique(cliquesWhatsapp, total),
     porFilial,
     porDia,
     iniciosPanfleto: e.iniciosPanfleto,

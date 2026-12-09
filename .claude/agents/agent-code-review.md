@@ -86,12 +86,12 @@ Rode e **cole o resumo do output**:
 npm run lint
 npm run typecheck
 npm run test:cov        # gates: 80% global; 90% services/, common/utils, tenant-scope.hooks; 100% vigencia/domain
-npm run test:int        # quando tocar banco, model, migration, consultas ou rota (precisa de Docker)
+npm run test:int        # quando tocar banco, model, migration, consultas ou rota (precisa de DATABASE_URL_TESTE)
 ```
-Quando houver migration: `npm run db:migrate && npm run db:migrate:undo:all && npm run db:migrate` no banco local.
+Quando houver migration: o ciclo up → undo:all → up roda em `test/integration/migrations.int-spec.ts` (`npm run test:int`, projeto Supabase de testes). NUNCA `undo:all` no Supabase do `.env`.
 
 * Se o QA já rodou a suíte **sobre o mesmo diff** e você tem o output, pode reaproveitar `test:cov`/`test:int` — mas `lint` e `typecheck` você sempre roda.
-* Comando que não pôde rodar (ex.: sem Docker) → registre "não rodei" + motivo; o veredito máximo passa a ser `PARCIAL` se a área exigia aquele comando.
+* Comando que não pôde rodar (ex.: sem DATABASE_URL_TESTE) → registre "não rodei" + motivo; o veredito máximo passa a ser `PARCIAL` se a área exigia aquele comando.
 * Teste falhando, lint/typecheck com erro ou cobertura abaixo do gate → CRITICO.
 
 ## Etapa 6 — Classificar e emitir veredito (§4, §5)

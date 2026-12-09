@@ -17,7 +17,7 @@ import type { FilialPublicaRow, PanfletoRow, ProdutoRow } from '../domain/montar
  */
 const SQL_FILIAL_POR_CODIGO = `
   SELECT f.id, f.tenant_id AS "tenantId", f.nome, f.fuso_horario AS "fusoHorario",
-         f.se_panfleto AS "sePanfleto",
+         f.se_panfleto AS "sePanfleto", f.whatsapp, f.whatsapp_mensagem AS "whatsappMensagem",
          e.cep, e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, e.uf,
          l.nome_fantasia AS "nomeFantasia", l.logo_path AS "logoPath",
          l.configuracao_pagina AS "configuracaoPagina", a.status
@@ -37,6 +37,10 @@ interface LinhaFilial extends ColunasEndereco {
   nome: string;
   fusoHorario: string;
   sePanfleto: boolean;
+  /** RN62/RN63: null = sem botão de WhatsApp. */
+  whatsapp: string | null;
+  /** null = texto padrão (resolvido na view pública). */
+  whatsappMensagem: string | null;
   nomeFantasia: string;
   logoPath: string | null;
   configuracaoPagina: unknown;

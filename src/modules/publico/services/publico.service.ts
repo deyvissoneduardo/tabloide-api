@@ -84,6 +84,7 @@ export class PublicoService {
       fuso: filial.fusoHorario,
       tenantId: filial.tenantId,
       filialId: filial.id,
+      temWhatsapp: Boolean(filial.whatsapp),
     };
     const ttl = Math.max(1, Math.min(this.cache.ttlMaxSeg, segundosAteMeiaNoite(filial.fusoHorario, agora)));
     this.cache.gravar(codigo, pronta, ttl, geracao, agora);

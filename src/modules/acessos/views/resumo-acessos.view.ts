@@ -13,15 +13,19 @@ export class IntervaloAcessosView {
 export class AcessosPorFilialView {
   filialId!: string;
   nome!: string;
-  /** RN57: filial excluída aparece só com acessos no período. */
+  /** RN57/RN66: filial excluída aparece só com acessos ou cliques no período. */
   excluida!: boolean;
   total!: number;
+  /** RN65: cliques no botão de WhatsApp da filial no período. */
+  cliquesWhatsapp!: number;
 }
 
 export class AcessosPorDiaView {
   @ApiDataISO()
   data!: DataISO;
   total!: number;
+  /** RN65: segunda série do gráfico por dia. */
+  cliquesWhatsapp!: number;
 }
 
 export class InicioPanfletoView {
@@ -44,6 +48,11 @@ export class ResumoAcessosView {
   intervalo!: IntervaloAcessosView;
   /** Respeita filialId. */
   total!: number;
+  /** RN65: cliques no WhatsApp; respeita filialId, como o total. */
+  cliquesWhatsapp!: number;
+  /** RN65: % com 1 casa (cliques ÷ acessos); null quando total = 0. Pode passar de 100. */
+  @ApiProperty({ type: Number, nullable: true, example: 4.2 })
+  taxaCliqueWhatsapp!: number | null;
   /** Ranking: ignora filialId. */
   porFilial!: AcessosPorFilialView[];
   /** Um item por data do intervalo, com 0 nos dias sem acesso. */
@@ -52,18 +61,21 @@ export class ResumoAcessosView {
   pico!: PicoAcessosView;
 }
 
-/** Só os campos do contrato (§3.3): sem tenantId nem deletedAt (vira excluida). */
+/** Só os campos do contrato (§3.3; cliques no WhatsApp: plano whatsapp §3.4): sem tenantId nem deletedAt (vira excluida). */
 export function resumoAcessosView(r: ResumoAcessos): ResumoAcessosView {
   return {
     intervalo: { inicio: r.intervalo.inicio, fim: r.intervalo.fim },
     total: r.total,
+    cliquesWhatsapp: r.cliquesWhatsapp,
+    taxaCliqueWhatsapp: r.taxaCliqueWhatsapp,
     porFilial: r.porFilial.map((f) => ({
       filialId: f.filialId,
       nome: f.nome,
       excluida: f.excluida,
       total: f.total,
+      cliquesWhatsapp: f.cliquesWhatsapp,
     })),
-    porDia: r.porDia.map((d) => ({ data: d.data, total: d.total })),
+    porDia: r.porDia.map((d) => ({ data: d.data, total: d.total, cliquesWhatsapp: d.cliquesWhatsapp })),
     iniciosPanfleto: r.iniciosPanfleto.map((i) => ({ data: i.data, filialId: i.filialId })),
     pico: {
       disponivel: r.pico.disponivel,

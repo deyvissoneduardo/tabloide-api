@@ -14,7 +14,7 @@ Várias regras dependem do Postgres: EXCLUDE com GiST, `citext`, índices parcia
 
 ## Decision
 
-Os testes de integração (`test/**/*.int-spec.ts`) rodam contra Postgres 16 real via Testcontainers, com as migrations aplicadas. Todo recurso com tenant ganha cenários de vazamento com `descreverVazamentoEntreTenants` (`test/helpers/vazamento.ts`): o lojista A tenta ler, editar e excluir recursos de B e recebe 404.
+Os testes de integração (`test/**/*.int-spec.ts`) rodam contra Postgres real, com as migrations aplicadas. Até 08/12/2026 era um Postgres 16 descartável via Testcontainers; desde então é um projeto Supabase só de testes (`DATABASE_URL_TESTE`), ver "Revisão de 08/12/2026". Todo recurso com tenant ganha cenários de vazamento com `descreverVazamentoEntreTenants` (`test/helpers/vazamento.ts`): o lojista A tenta ler, editar e excluir recursos de B e recebe 404.
 
 ## Consequences
 
@@ -23,10 +23,15 @@ Os testes de integração (`test/**/*.int-spec.ts`) rodam contra Postgres 16 rea
 - Uma regressão de isolamento quebra o CI.
 
 **Cons:**
-- Precisa de Docker local e no CI, e a suíte é mais lenta (`--runInBand`).
+- A suíte é mais lenta (`--runInBand`) e depende de rede até o Supabase de testes.
+- O banco de testes é compartilhado: dois devs rodando `test:int` ao mesmo tempo se atrapalham.
 
 **Neutros:**
 - Tabela nova precisa entrar em `TABELAS` (`test/helpers/banco-de-teste.ts`).
+
+## Revisão de 08/12/2026
+
+O Docker foi removido do projeto (decisão do usuário, que assumiu o risco): o Docker Desktop esgotava o disco da máquina de desenvolvimento. Os testes de integração passaram a usar um projeto Supabase só de testes, informado em `DATABASE_URL_TESTE` (`.env.teste`). Como eles fazem `TRUNCATE` em todas as tabelas, `test/helpers/banco-de-teste.ts` recusa a URL do `.env` e o projeto de dev. Cada arquivo de teste começa com as tabelas vazias.
 
 ## Alternatives considered
 

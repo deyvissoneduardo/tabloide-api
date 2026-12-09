@@ -1,13 +1,14 @@
 // Teste de carga da página pública (Fase 5, seção 10.14). Não roda no CI.
-// 1. docker compose -f docker-compose.carga.yml up -d
-// 2. DATABASE_URL=postgres://tabloide:tabloide@localhost:55432/tabloide npm run db:migrate && npm run seed:carga
+// Sem Docker (08/12/2026): use o projeto Supabase de testes, NUNCA o de dev/produção.
+// 1. DATABASE_URL_MIGRATIONS=<url de teste> npm run db:migrate && DATABASE_URL=<url de teste> npm run seed:carga
+// 2. Suba a API apontando para a mesma URL (PORT=3300)
 // 3. k6 run -e BASE=http://localhost:3300 -e CENARIO=quente test/carga/pagina-publica.k6.js
 //    CENARIO: quente (500 req/s) | fria (100 req/s, subir a API com PUBLICO_CACHE_DESATIVADO=true)
 //             | fila (1 código, 200 VUs juntos)
 //             | linhaQuente (1 código, 50 VUs: disputa de lock no upsert de acessos_filial)
 //    Painel de acessos (RN50): rodar antes e depois da contagem; meta = p95 sobe no máximo 20 ms
 //    com os mesmos VUs. Conferir acessos_registro_falhas_total em /v1/admin/metricas.
-// O rate limit público (300/min por IP) fica alto no compose de carga; o cenário de 429 é
+// O rate limit público (300/min por IP) deve ficar alto na API de carga; o cenário de 429 é
 // conferido à parte, com PUBLICO_RATE_LIMIT_POR_MIN=300.
 import http from 'k6/http';
 import { check } from 'k6';

@@ -67,9 +67,11 @@ export class AppExceptionFilter implements ExceptionFilter {
   private responder(req: Request, res: Response, erro: AppError): void {
     if (req?.id) res.setHeader('x-request-id', String(req.id));
     if (erro.codigo === CodigoErro.MUITAS_TENTATIVAS) this.copiarRetryAfter(res);
-    // página pública: o 404 também é cacheável, mas por pouco tempo (lojista recém-ativado)
+    // página pública: o 404 de leitura também é cacheável, mas por pouco tempo (lojista recém-ativado);
+    // o do POST do clique no WhatsApp não é cacheável
     if (erro.codigo === CodigoErro.RECURSO_NAO_ENCONTRADO && req?.originalUrl?.startsWith('/v1/publico/')) {
-      res.setHeader('Cache-Control', 'public, max-age=10');
+      const leitura = ['GET', 'HEAD'].includes(req.method?.toUpperCase());
+      res.setHeader('Cache-Control', leitura ? 'public, max-age=10' : 'no-store');
     }
     res.status(erro.status).json({
       erro: {

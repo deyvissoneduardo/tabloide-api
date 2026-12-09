@@ -26,7 +26,7 @@ export interface AppDeTeste {
   fechar: () => Promise<void>;
 }
 
-/** Sobe o AppModule real contra o banco do container, com relógio fixo e logs capturados. */
+/** Sobe o AppModule real contra o banco de testes (Supabase), com relógio fixo e logs capturados. */
 export async function criarApp(
   databaseUrl: string,
   env: Record<string, string> = {},
@@ -48,6 +48,8 @@ export async function criarApp(
     STORAGE_DRIVER: 'disco',
     MIDIA_DIR_LOCAL: midiaDir,
     MIDIA_URL_BASE_LOCAL: 'http://localhost/v1/midia-local',
+    // fixo: o ConfigModule também lê o .env local, que pode ligar o Swagger
+    SWAGGER_HABILITADO: 'false',
     ...env,
   });
 

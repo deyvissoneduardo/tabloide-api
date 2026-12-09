@@ -1,5 +1,6 @@
 import { v7 as uuidv7 } from 'uuid';
 import { StatusLojista } from '../../../src/modules/lojistas/models/status-lojista';
+import { MENSAGEM_WHATSAPP_PADRAO } from '../../../src/modules/filiais/domain/whatsapp-filial';
 import { PaginaPublicaCache } from '../../../src/modules/publico/services/pagina-publica.cache';
 import { criarCategoria, type CategoriaCriada } from '../../factories/categoria.factory';
 import { umEndereco } from '../../factories/endereco-filial.factory';
@@ -47,12 +48,7 @@ describe('Funcionalidade: Página pública ponta a ponta', () => {
     body.estrutura.categorias.flatMap((c) => c.produtos.map((p) => p.nome));
   /** RN44: liga a chave de uma filial só, pela rota real (o evento invalida o cache dela). */
   const sePanfletoDaFilial = (filialId: string, valor: boolean) =>
-    app
-      .http()
-      .patch(`/v1/painel/filiais/${filialId}`)
-      .set(auth())
-      .send({ sePanfleto: valor })
-      .expect(200);
+    app.http().patch(`/v1/painel/filiais/${filialId}`).set(auth()).send({ sePanfleto: valor }).expect(200);
   /** RN44 (compatibilidade): a rota da identidade liga ou desliga em todas as filiais do lojista. */
   const sePanfleto = (valor: boolean) =>
     app.http().patch('/v1/painel/lojista/identidade').set(auth()).send({ sePanfleto: valor }).expect(200);
@@ -417,6 +413,66 @@ describe('Funcionalidade: Página pública ponta a ponta', () => {
         .expect(200);
       expect((await publica()).body.lojista.corPrimaria).toBe('#C8102E');
       expect((await publica(outra.codigoPublico)).body.lojista.corPrimaria).toBe('#C8102E');
+    });
+  });
+
+  describe('Funcionalidade: botão de WhatsApp na página pública (RN63)', () => {
+    const editarFilial = (corpo: object) =>
+      app.http().patch(`/v1/painel/filiais/${filial.id}`).set(auth()).send(corpo).expect(200);
+
+    describe('Cenário: filial sem WhatsApp', () => {
+      it('Então não existe a chave filial.whatsapp, mesmo com mensagem guardada (D3)', async () => {
+        await editarFilial({ whatsappMensagem: 'Mensagem guardada' });
+        const r = await publica().expect(200);
+        expect(r.body.filial).not.toHaveProperty('whatsapp');
+        expect(r.text).not.toContain('Mensagem guardada');
+      });
+    });
+
+    describe('Cenário: filial com WhatsApp e mensagem nula', () => {
+      it('Então filial.whatsapp traz o número sem "+" e o texto padrão (D2, D4)', async () => {
+        await editarFilial({ whatsapp: '(11) 98765-4321' });
+        expect((await publica().expect(200)).body.filial.whatsapp).toEqual({
+          numero: '5511987654321',
+          mensagem: MENSAGEM_WHATSAPP_PADRAO,
+        });
+      });
+    });
+
+    describe('Cenário: mensagem própria com quebra de linha', () => {
+      it('Então a mensagem sai como o lojista escreveu', async () => {
+        await editarFilial({ whatsapp: '(11) 3456-7890', whatsappMensagem: 'Oi!\r\nQuero o folheto.' });
+        expect((await publica().expect(200)).body.filial.whatsapp).toEqual({
+          numero: '551134567890',
+          mensagem: 'Oi!\nQuero o folheto.',
+        });
+      });
+    });
+
+    describe('Cenário: o lojista edita o número', () => {
+      it('Então o próximo GET tem ETag novo e o número novo (cache invalidado)', async () => {
+        await editarFilial({ whatsapp: '(11) 98765-4321' });
+        const antes = await publica().expect(200);
+        await editarFilial({ whatsapp: '(11) 91234-5678' });
+        const depois = await publica().set('If-None-Match', String(antes.headers.etag)).expect(200);
+        expect(depois.headers.etag).not.toBe(antes.headers.etag);
+        expect(depois.body.filial.whatsapp.numero).toBe('5511912345678');
+      });
+    });
+
+    describe('Cenário: nada interno nem o WhatsApp do lojista vaza (RN28, RNF05)', () => {
+      it('Então o JSON não contém id, tenantId nem o WhatsApp do cadastro do lojista', async () => {
+        await editarFilial({ whatsapp: '(11) 91234-5678' });
+        const [[cadastro]] = (await sql('SELECT whatsapp FROM lojistas WHERE id = :id', {
+          id: lojista.id,
+        })) as [{ whatsapp: string }[], unknown];
+        const r = await publica().expect(200);
+        expect(r.text).not.toContain(cadastro!.whatsapp.replace('+', ''));
+        expect(r.text).not.toContain(lojista.id);
+        expect(r.text).not.toContain(filial.id);
+        expect(r.text).not.toMatch(/tenantId|"id"/);
+        expect(Object.keys(r.body.filial.whatsapp).sort()).toEqual(['mensagem', 'numero']);
+      });
     });
   });
 

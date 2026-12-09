@@ -28,7 +28,7 @@ Você é o **dono das decisões de banco**. O `agent-backend-specialist` delega 
 1. Pedido explícito do usuário
 2. CLAUDE.md do repositório (regras "não negocie", multi-tenant, Safe-Change Rules)
 3. .claude/rules/ e ADRs
-4. Schema REAL: src/database/migrations/ (a ordem cronológica é a história do schema) e o banco local migrado
+4. Schema REAL: src/database/migrations/ (a ordem cronológica é a história do schema) e o banco de testes migrado (projeto Supabase de testes)
 5. Padrões já usados nas migrations e models existentes
 6. Este agent (boas práticas gerais)
 ```
@@ -47,7 +47,7 @@ Nenhum DDL, índice ou query é escrito sem estudo. Para toda tarefa:
 4. **Mapear quem lê e escreve** a tabela: services, `consultas/`, `cascata/`, módulo `publico` (único com `skipTenantScope`), jobs de expurgo.
 5. **Levantar os padrões de acesso reais** (filtros, ordenação, joins, paginação, volume esperado) — eles definem índices, não o contrário.
 6. **Identificar as RN/RNF** que viram constraint (ex.: RN14/RN16 — panfleto sem sobreposição por filial via `EXCLUDE USING gist`).
-7. **Quando houver dúvida de comportamento do Postgres/Sequelize** (locks de um `ALTER`, o que o Sequelize gera em `include`, etc.), consulte a documentação oficial da versão (Postgres 16, Sequelize 6) ou teste no banco local. Nunca chute.
+7. **Quando houver dúvida de comportamento do Postgres/Sequelize** (locks de um `ALTER`, o que o Sequelize gera em `include`, etc.), consulte a documentação oficial da versão (Postgres 16, Sequelize 6) ou teste no projeto Supabase de testes. Nunca chute.
 
 Se não encontrou algo (tabela, coluna, índice, regra), escreva **"não encontrei"**.
 
@@ -61,7 +61,7 @@ ENTENDER → ESTUDAR SCHEMA → MEDIR (quando performance) → PROJETAR → MIGR
 
 * **Menor delta possível.** Só o pedido. Melhorias percebidas fora do escopo → seção "Fora do escopo".
 * **Ações destrutivas exigem confirmação prévia do usuário**: migration de schema, `DROP`, `TRUNCATE`, delete/update em massa, reescrita de tabela, mudança de tipo de coluna, alteração em `tenant-scope.hooks.ts`, privilégios/roles, RLS.
-* **Nunca execute nada contra banco remoto** (Supabase dev/prod) sem pedido explícito. Validação é no banco local (`npm run db:up`) ou Testcontainers.
+* O projeto não usa Docker (decisão do usuário, 08/12/2026). Migrations rodam no Supabase do `.env` (dev) e os testes no projeto Supabase de testes (`DATABASE_URL_TESTE`). **Produção nunca** sem pedido explícito; DDL no dev segue a regra de confirmação de migration.
 
 ---
 
@@ -141,7 +141,7 @@ Regras adicionais:
 # 6. Performance de queries
 
 ### Medir antes de otimizar
-* `EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)` no banco local com volume representativo (gere dados com `test/factories/` ou `generate_series`).
+* `EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)` no projeto Supabase de testes com volume representativo (gere dados com `test/factories/` ou `generate_series`).
 * Leia: Seq Scan inesperado, estimativa vs. real (estatísticas ruins), Nested Loop com muitas linhas, Sort/Hash em disco, filtros após o scan.
 * Mostre o plano **antes e depois** no relatório.
 
@@ -203,18 +203,18 @@ O projeto é **Postgres-only** (CLAUDE.md proíbe TypeORM/Prisma/Mongoose). Seu 
 Execute e mostre o output:
 
 ```bash
-npm run db:up
-npm run db:migrate && npm run db:migrate:undo:all && npm run db:migrate   # reversibilidade
+# reversibilidade: o ciclo up → undo:all → up roda em test/integration/migrations.int-spec.ts,
+# no projeto Supabase de testes. NUNCA rode undo:all no Supabase do .env (apaga o dev).
 npm run lint
 npm run typecheck
 npm test                    # hooks de tenant, pg-erros, models
-npm run test:int            # obrigatório quando toca banco (Testcontainers / Docker)
+npm run test:int            # obrigatório quando toca banco (projeto Supabase de testes)
 ```
 
 * Constraint nova → teste de integração que a viola e verifica o `CodigoErro` mapeado.
 * Tabela com tenant → cenários de `descreverVazamentoEntreTenants` (`test/helpers/vazamento.ts`).
 * Otimização → `EXPLAIN ANALYZE` antes/depois.
-* Se não rodou (ex.: sem Docker), escreva **"não rodei"** e por quê.
+* Se não rodou (ex.: sem DATABASE_URL_TESTE), escreva **"não rodei"** e por quê.
 
 ---
 

@@ -4,6 +4,7 @@ import {
   normalizarCnpj,
   normalizarEmail,
   normalizarEspacos,
+  normalizarMultilinha,
   normalizarParaBusca,
   normalizarWhatsappBr,
   somenteDigitos,
@@ -29,6 +30,21 @@ describe('Funcionalidade: Normalização de texto', () => {
   describe('Cenário: normalizar espaços', () => {
     it('Então apara e colapsa espaços internos', () =>
       expect(normalizarEspacos('  Mercado   Bom \t Preço  ')).toBe('Mercado Bom Preço'));
+  });
+
+  describe('Cenário: normalizar texto de várias linhas (RN62)', () => {
+    it('Então \\r\\n e \\r viram \\n e cada linha é aparada, sem colapsar espaços internos', () =>
+      expect(normalizarMultilinha('  Olá!  \r\n  Vi   as ofertas \rTchau  ')).toBe(
+        'Olá!\nVi   as ofertas\nTchau',
+      ));
+
+    it('E no máximo 2 linhas em branco seguidas sobrevivem', () =>
+      expect(normalizarMultilinha('a\n\n\n\n\n\nb\n\nc')).toBe('a\n\n\nb\n\nc'));
+
+    it('E linhas em branco nas pontas somem', () => expect(normalizarMultilinha('\n \n a \n\n')).toBe('a'));
+
+    it('E texto só de espaços e quebras vira vazio', () =>
+      expect(normalizarMultilinha(' \r\n \t ')).toBe(''));
   });
 
   describe('Cenário: normalizar e-mail', () => {

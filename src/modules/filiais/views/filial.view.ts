@@ -41,6 +41,12 @@ export class FilialView {
   codigoPublico!: string;
   /** RN44: a página pública desta filial mostra só o panfleto vigente. */
   sePanfleto!: boolean;
+  /** RN62: +55DDDNÚMERO; null = sem botão de WhatsApp na página pública (RN63). */
+  @ApiProperty({ type: String, nullable: true, example: '+5511987654321' })
+  whatsapp!: string | null;
+  /** RN62: o valor guardado; null = usa o texto padrão (o Flutter preenche o campo com ele). */
+  @ApiProperty({ type: String, nullable: true })
+  whatsappMensagem!: string | null;
   urlPublica!: string;
   criadaEm!: string;
   atualizadaEm!: string;
@@ -55,6 +61,8 @@ export function filialView(filial: Filial, baseUrlPublica: string): FilialView {
     fusoHorario: filial.fusoHorario,
     codigoPublico: filial.codigoPublico,
     sePanfleto: filial.sePanfleto,
+    whatsapp: filial.whatsapp ?? null,
+    whatsappMensagem: filial.whatsappMensagem ?? null,
     urlPublica: urlPublicaDaFilial(baseUrlPublica, filial.codigoPublico),
     criadaEm: filial.createdAt.toISOString(),
     atualizadaEm: filial.updatedAt.toISOString(),

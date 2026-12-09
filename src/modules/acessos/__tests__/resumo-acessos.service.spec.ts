@@ -32,7 +32,7 @@ describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57)', () =
     jest.resetAllMocks();
     agora = new Date('2026-11-10T03:30:00Z');
     query.filiaisDoLojista.mockResolvedValue([SP, MAO, VELHA]);
-    query.totaisPorFilial.mockResolvedValue(new Map([['sp', 5]]));
+    query.totaisPorFilial.mockResolvedValue(new Map([['sp', { acessos: 5, cliques: 0 }]]));
     query.agregados.mockResolvedValue({ porData: [], porHora: [], porDiaSemana: [] });
     query.iniciosPanfleto.mockResolvedValue([]);
   });
@@ -73,6 +73,32 @@ describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57)', () =
         'mao',
       );
       expect(query.totaisPorFilial.mock.calls[0][1]).toHaveLength(3);
+    });
+
+    it('E os cliques no WhatsApp respeitam o filtro, e o ranking não (RN65)', async () => {
+      query.totaisPorFilial.mockResolvedValue(
+        new Map([
+          ['sp', { acessos: 80, cliques: 8 }],
+          ['mao', { acessos: 20, cliques: 1 }],
+          ['velha', { acessos: 0, cliques: 2 }],
+        ]),
+      );
+      query.agregados.mockResolvedValue({
+        porData: [{ data: '2026-11-09', total: 20, cliques: 1 }],
+        porHora: [],
+        porDiaSemana: [],
+      });
+      const r = await service.resumo('t1', { periodo: 1, filialId: 'mao' });
+      expect(r.total).toBe(20);
+      expect(r.cliquesWhatsapp).toBe(1);
+      expect(r.taxaCliqueWhatsapp).toBe(5);
+      expect(r.porDia).toEqual([{ data: '2026-11-09', total: 20, cliquesWhatsapp: 1 }]);
+      // RN66: a excluída com só cliques no período entra no ranking
+      expect(r.porFilial.map((f) => [f.filialId, f.total, f.cliquesWhatsapp])).toEqual([
+        ['sp', 80, 8],
+        ['mao', 20, 1],
+        ['velha', 0, 2],
+      ]);
     });
 
     it('E aceita a filial excluída do próprio lojista (RN57)', async () => {
@@ -122,8 +148,10 @@ describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57)', () =
         expect.objectContaining({
           intervalo: { inicio: '2026-11-10', fim: '2026-11-10' },
           total: 0,
+          cliquesWhatsapp: 0,
+          taxaCliqueWhatsapp: null,
           porFilial: [],
-          porDia: [{ data: '2026-11-10', total: 0 }],
+          porDia: [{ data: '2026-11-10', total: 0, cliquesWhatsapp: 0 }],
         }),
       );
       expect(query.agregados).toHaveBeenCalledWith('t1', [], undefined);

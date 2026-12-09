@@ -457,4 +457,110 @@ describe('Funcionalidade: Filiais no banco real', () => {
       expect(linhas).toEqual([]);
     });
   });
+
+  describe('Funcionalidade: WhatsApp da filial (painel, RN62)', () => {
+    const ler = async (id: string) => {
+      const [[linha]] = (await sql(
+        'SELECT whatsapp, whatsapp_mensagem AS "whatsappMensagem" FROM filiais WHERE id = :id',
+        { id },
+      )) as [{ whatsapp: string | null; whatsappMensagem: string | null }[], unknown];
+      return linha!;
+    };
+    const editar = (id: string, corpo: object) =>
+      app.http().patch(`/v1/painel/filiais/${id}`).set(auth()).send(corpo);
+
+    describe('Cenário: WhatsApp com máscara', () => {
+      it('Então é salvo como +55… e volta no detalhe e na listagem; a mensagem nula fica null', async () => {
+        const filial = await criarFilial(app, lojista.token, { whatsapp: '(11) 98765-4321' });
+        expect(filial).toMatchObject({ whatsapp: '+5511987654321', whatsappMensagem: null });
+        expect(await ler(filial.id)).toEqual({ whatsapp: '+5511987654321', whatsappMensagem: null });
+        const lista = await app.http().get('/v1/painel/filiais').set(auth()).expect(200);
+        expect(lista.body.itens[0]).toMatchObject({ whatsapp: '+5511987654321', whatsappMensagem: null });
+      });
+    });
+
+    describe('Cenário: filial criada sem WhatsApp', () => {
+      it('Então os dois campos vêm null', async () => {
+        const filial = await criarFilial(app, lojista.token);
+        expect(filial).toMatchObject({ whatsapp: null, whatsappMensagem: null });
+      });
+    });
+
+    describe('Cenário: número sem DDD', () => {
+      it('Então 400 com "Informe um WhatsApp válido com DDD." e nada gravado', async () => {
+        const r = await app
+          .http()
+          .post('/v1/painel/filiais')
+          .set(auth())
+          .send({ nome: 'C', endereco: umEnderecoDto(), whatsapp: '98765-4321' });
+        expect(r.status).toBe(400);
+        expect(r.body.erro.detalhes.campos.whatsapp).toEqual(['Informe um WhatsApp válido com DDD.']);
+        const [linhas] = await sql('SELECT id FROM filiais');
+        expect(linhas).toEqual([]);
+      });
+    });
+
+    describe('Cenário: mensagem de 501 caracteres', () => {
+      it('Então 400 em whatsappMensagem; com 500 é aceita', async () => {
+        const filial = await criarFilial(app, lojista.token);
+        const r = await editar(filial.id, { whatsappMensagem: 'x'.repeat(501) });
+        expect(r.status).toBe(400);
+        expect(r.body.erro.detalhes.campos.whatsappMensagem).toEqual([
+          'A mensagem do WhatsApp deve ter até 500 caracteres.',
+        ]);
+        await editar(filial.id, { whatsappMensagem: 'x'.repeat(500) }).expect(200);
+        expect((await ler(filial.id)).whatsappMensagem).toHaveLength(500);
+      });
+    });
+
+    describe('Cenário: PATCH com whatsapp null', () => {
+      it('Então o número é removido e a mensagem continua (D3)', async () => {
+        const filial = await criarFilial(app, lojista.token, {
+          whatsapp: '(11) 98765-4321',
+          whatsappMensagem: 'Oi!\nQuero o folheto.',
+        });
+        const r = await editar(filial.id, { whatsapp: null }).expect(200);
+        expect(r.body).toMatchObject({ whatsapp: null, whatsappMensagem: 'Oi!\nQuero o folheto.' });
+        expect(await ler(filial.id)).toEqual({ whatsapp: null, whatsappMensagem: 'Oi!\nQuero o folheto.' });
+      });
+    });
+
+    describe('Cenário: whatsappMensagem só de espaços', () => {
+      it('Então é guardado null (texto padrão)', async () => {
+        const filial = await criarFilial(app, lojista.token, { whatsappMensagem: 'Minha mensagem' });
+        expect((await ler(filial.id)).whatsappMensagem).toBe('Minha mensagem');
+        await editar(filial.id, { whatsappMensagem: '   ' }).expect(200);
+        expect((await ler(filial.id)).whatsappMensagem).toBeNull();
+      });
+    });
+
+    describe('Cenário: o CHECK do banco garante o formato que a página pública confia (D1)', () => {
+      it('Então um número fora do formato é recusado pelo banco', async () => {
+        await expect(inserirFilialSql({})).resolves.toBeDefined();
+        await expect(
+          sql("UPDATE filiais SET whatsapp = '11987654321' WHERE tenant_id = :t", { t: lojista.id }),
+        ).rejects.toMatchObject({ parent: { code: '23514', constraint: 'filiais_whatsapp_formato' } });
+      });
+    });
+
+    describe('Cenário: auditoria por campo do WhatsApp', () => {
+      it('Então criação e edição do número e da mensagem ficam em auditoria_alteracoes, minimizadas', async () => {
+        const filial = await criarFilial(app, lojista.token, { whatsapp: '(11) 98765-4321' });
+        await editar(filial.id, { whatsapp: null, whatsappMensagem: 'Oi!' }).expect(200);
+        const [auditoria] = await sql(
+          `SELECT campo, valor_anterior, valor_novo FROM auditoria_alteracoes
+           WHERE entidade = 'FILIAL' AND entidade_id = :id AND campo <> 'fusoHorario'
+           ORDER BY alterado_em, campo`,
+          { id: filial.id },
+        );
+        // LGPD: o número vai mascarado e a mensagem só como marcador (auditoria é só inserção)
+        expect(auditoria).toEqual([
+          { campo: 'whatsapp', valor_anterior: null, valor_novo: '+55119****4321' },
+          { campo: 'whatsapp', valor_anterior: '+55119****4321', valor_novo: null },
+          { campo: 'whatsappMensagem', valor_anterior: null, valor_novo: 'alterada' },
+        ]);
+        expect(JSON.stringify(auditoria)).not.toContain('987654321');
+      });
+    });
+  });
 });

@@ -15,7 +15,8 @@ export function corsPorRota(origensPainel: readonly string[]): CorsOptionsDelega
     const caminho = req.url ?? '';
     let opcoes: CorsOptions = { origin: false };
     if (caminho.startsWith('/v1/publico')) {
-      opcoes = { origin: '*', methods: ['GET', 'HEAD'], credentials: false };
+      // POST: clique no WhatsApp (D11), sem credenciais; o beacon text/plain nem faz preflight
+      opcoes = { origin: '*', methods: ['GET', 'HEAD', 'POST'], credentials: false };
     } else if (caminho.startsWith('/v1/painel') || caminho.startsWith('/v1/auth')) {
       opcoes = { origin: [...origensPainel], methods: METODOS_PAINEL, credentials: true };
     }

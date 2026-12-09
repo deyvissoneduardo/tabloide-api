@@ -77,11 +77,18 @@ describe('Funcionalidade: API pronta para produção', () => {
         expect(ruim.headers['access-control-allow-origin']).toBeUndefined();
       });
 
-      it('Cenário: público aberto só para leitura e sem credenciais', async () => {
+      it('Cenário: público aberto para leitura e para o POST do clique (D11), sem credenciais', async () => {
         const r = await preflight('/v1/publico/filiais/x', 'https://qualquer.site');
         expect(r.headers['access-control-allow-origin']).toBe('*');
-        expect(r.headers['access-control-allow-methods']).toBe('GET,HEAD');
+        expect(r.headers['access-control-allow-methods']).toBe('GET,HEAD,POST');
         expect(r.headers['access-control-allow-credentials']).toBeUndefined();
+        const clique = await preflight(
+          '/v1/publico/filiais/x/cliques-whatsapp',
+          'https://qualquer.site',
+          'POST',
+        );
+        expect(clique.headers['access-control-allow-origin']).toBe('*');
+        expect(clique.headers['access-control-allow-methods']).toBe('GET,HEAD,POST');
       });
 
       it('Cenário: admin e saúde sem CORS', async () => {

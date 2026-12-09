@@ -33,11 +33,17 @@ const ATRIBUTOS_LISTAGEM = [
   'fusoHorario',
   'codigoPublico',
   'sePanfleto',
+  'whatsapp',
+  'whatsappMensagem',
   'createdAt',
   'updatedAt',
 ];
 
 const CAMPOS_EDITAVEIS = ['nome', 'fusoHorario'] as const;
+
+/** RN62: null limpa; o DTO já transformou "" em null. */
+const CAMPOS_WHATSAPP = ['whatsapp', 'whatsappMensagem'] as const;
+type CampoWhatsapp = (typeof CAMPOS_WHATSAPP)[number];
 
 /** LEFT JOIN: filial anterior ao endereço estruturado vem com endereco null. */
 const incluirEndereco = (tenantId: string) => ({
@@ -128,8 +134,18 @@ export class FiliaisService {
 
     return this.sequelize.transaction(async (transaction) => {
       await this.limites.verificarCriacaoFilial(tenantId, { transaction });
+      const whatsapp = dto.whatsapp ?? null;
+      const whatsappMensagem = dto.whatsappMensagem ?? null;
       const filial = await this.criarComCodigoUnico(
-        { id: uuidv7(), tenantId, nome: dto.nome, fusoHorario, sePanfleto: dto.sePanfleto ?? false },
+        {
+          id: uuidv7(),
+          tenantId,
+          nome: dto.nome,
+          fusoHorario,
+          sePanfleto: dto.sePanfleto ?? false,
+          whatsapp,
+          whatsappMensagem,
+        },
         transaction,
       );
       filial.endereco = await this.enderecoModel.create(
@@ -140,11 +156,9 @@ export class FiliaisService {
         tenantId,
         'FILIAL',
         filial.id,
-        { fusoHorario },
+        { fusoHorario, whatsapp, whatsappMensagem },
         CAMPOS_AUDITADOS.FILIAL,
-        {
-          transaction,
-        },
+        { transaction },
       );
       this.emitirAposCommit(transaction, { tenantId, filialId: filial.id });
       return filial;
@@ -155,21 +169,29 @@ export class FiliaisService {
     const novos: Partial<Record<(typeof CAMPOS_EDITAVEIS)[number], string>> = {};
     for (const campo of CAMPOS_EDITAVEIS) if (dto[campo] !== undefined) novos[campo] = dto[campo];
     if (novos.fusoHorario !== undefined) novos.fusoHorario = fusoOuErro(novos.fusoHorario);
+    const whatsapp: Partial<Record<CampoWhatsapp, string | null>> = {};
+    for (const campo of CAMPOS_WHATSAPP) if (dto[campo] !== undefined) whatsapp[campo] = dto[campo];
 
     return this.sequelize.transaction(async (transaction) => {
       const filial = await this.obter(tenantId, id, { transaction, lock: transaction.LOCK.UPDATE });
-      const antes = { fusoHorario: filial.fusoHorario };
-      filial.set(dto.sePanfleto === undefined ? novos : { ...novos, sePanfleto: dto.sePanfleto });
+      // só os campos auditados que vieram no corpo: o resto não gera linha nem consulta
+      const auditados = CAMPOS_AUDITADOS.FILIAL.filter((c) => c in novos || c in whatsapp);
+      const antes = Object.fromEntries(auditados.map((c) => [c, filial[c]]));
+      filial.set({
+        ...novos,
+        ...whatsapp,
+        ...(dto.sePanfleto === undefined ? {} : { sePanfleto: dto.sePanfleto }),
+      });
       await filial.save({ transaction });
       filial.endereco = await this.salvarEndereco(tenantId, id, dto.endereco, transaction);
 
-      if (novos.fusoHorario !== undefined) {
+      if (auditados.length > 0) {
         await this.auditoria.registrarAlteracoes(
           tenantId,
           'FILIAL',
           id,
           antes,
-          { fusoHorario: filial.fusoHorario },
+          Object.fromEntries(auditados.map((c) => [c, filial[c]])),
           CAMPOS_AUDITADOS.FILIAL,
           { transaction },
         );

@@ -19,8 +19,15 @@ export interface IntervaloDePanfleto extends Intervalo {
   panfletoId: string;
 }
 
+/** Acessos (RN50) e cliques no WhatsApp (RN64) de uma filial no período. */
+export interface TotaisDaFilial {
+  acessos: number;
+  cliques: number;
+}
+
 export interface Agregados {
-  porData: Array<{ data: DataISO; total: number }>;
+  /** `cliques` só por data (RN65); hora e dia da semana são só acessos (o pico não muda). */
+  porData: Array<{ data: DataISO; total: number; cliques: number }>;
   porHora: Array<{ hora: number; total: number }>;
   /** ISODOW: 1 = segunda … 7 = domingo. */
   porDiaSemana: Array<{ diaSemana: number; total: number }>;
@@ -40,6 +47,7 @@ interface LinhaAgregada {
   gData: number;
   gHora: number;
   total: number;
+  cliques: number;
 }
 
 /** VALUES com CAST explícito (padrão de estrutura.service.ts); os valores vão por replacements. */
@@ -74,26 +82,38 @@ export class AcessosQuery {
     );
   }
 
-  async totaisPorFilial(tenantId: string, intervalos: IntervaloDeFilial[]): Promise<Map<string, number>> {
+  /**
+   * Linhas só de clique (quantidade = 0, RN64) entram no GROUP BY: a filial aparece com acessos 0,
+   * o que permite a RN57 estendida (excluída com só cliques no período).
+   */
+  async totaisPorFilial(
+    tenantId: string,
+    intervalos: IntervaloDeFilial[],
+  ): Promise<Map<string, TotaisDaFilial>> {
     if (intervalos.length === 0) return new Map();
     const replacements: Record<string, unknown> = { tenantId };
     const values = valuesDeIntervalos(
       intervalos.map((x) => ({ id: x.filialId, inicio: x.inicio, fim: x.fim })),
       replacements,
     );
-    const linhas = await this.sequelize.query<{ filialId: string; total: number }>(
+    const linhas = await this.sequelize.query<{ filialId: string; acessos: number; cliques: number }>(
       `WITH p(filial_id, inicio, fim) AS (VALUES ${values})
-       SELECT a.filial_id AS "filialId", SUM(a.quantidade)::int AS total
+       SELECT a.filial_id AS "filialId", SUM(a.quantidade)::int AS acessos,
+              SUM(a.cliques_whatsapp)::int AS cliques
        FROM acessos_filial a
        JOIN p ON p.filial_id = a.filial_id AND a.data BETWEEN p.inicio AND p.fim
        WHERE a.tenant_id = :tenantId
        GROUP BY a.filial_id`,
       { replacements, type: QueryTypes.SELECT },
     );
-    return new Map(linhas.map((l) => [l.filialId, l.total]));
+    return new Map(linhas.map((l) => [l.filialId, { acessos: l.acessos, cliques: l.cliques }]));
   }
 
-  /** Por data, por hora e por dia da semana numa só ida ao banco. */
+  /**
+   * Por data, por hora e por dia da semana numa só ida ao banco. Linhas só de clique geram grupos
+   * de hora/dia da semana com total 0: o pico (só acessos) não muda, porque montarResumo já
+   * preenche com zero. Os cliques são somados em todos os grupos, mas só lidos no grupo por data.
+   */
   async agregados(tenantId: string, intervalos: IntervaloDeFilial[], filialId?: string): Promise<Agregados> {
     const vazio: Agregados = { porData: [], porHora: [], porDiaSemana: [] };
     if (intervalos.length === 0) return vazio;
@@ -107,7 +127,7 @@ export class AcessosQuery {
        SELECT to_char(a.data, 'YYYY-MM-DD') AS data, a.hora,
               EXTRACT(ISODOW FROM a.data)::int AS "diaSemana",
               GROUPING(a.data) AS "gData", GROUPING(a.hora) AS "gHora",
-              SUM(a.quantidade)::int AS total
+              SUM(a.quantidade)::int AS total, SUM(a.cliques_whatsapp)::int AS cliques
        FROM acessos_filial a
        JOIN p ON p.filial_id = a.filial_id AND a.data BETWEEN p.inicio AND p.fim
        WHERE a.tenant_id = :tenantId AND (CAST(:filialId AS uuid) IS NULL OR a.filial_id = :filialId)
@@ -115,7 +135,7 @@ export class AcessosQuery {
       { replacements, type: QueryTypes.SELECT },
     );
     for (const l of linhas) {
-      if (l.gData === 0) vazio.porData.push({ data: l.data!, total: l.total });
+      if (l.gData === 0) vazio.porData.push({ data: l.data!, total: l.total, cliques: l.cliques });
       else if (l.gHora === 0) vazio.porHora.push({ hora: Number(l.hora), total: l.total });
       else vazio.porDiaSemana.push({ diaSemana: l.diaSemana!, total: l.total });
     }
@@ -156,7 +176,7 @@ export class AcessosQuery {
     );
   }
 
-  /** Soma dos acessos da filial dentro do intervalo de cada panfleto. */
+  /** Soma dos acessos da filial dentro do intervalo de cada panfleto. Cliques (RN64) não entram. */
   async somaPorIntervalos(
     tenantId: string,
     filialId: string,
