@@ -28,6 +28,19 @@ Quando vale:
 - **Página pública**: até 60 s no cache do servidor, mais até 30 s no navegador que já tinha a página e uma exibição desatualizada durante a revalidação. Total ≤ 90 s mais uma visualização.
 - **Recém-ativado**: aparece em até 10 s (cache negativo).
 
+## Liberar os botões das lojas de aplicativos (RN67)
+
+Direto no banco, por lojista e por loja (`lojaAndroid`, `lojaIos`). Os comandos, inclusive a lista de quem está liberado, ficam em `src/database/admin-ativacao.sql`.
+
+```sql
+UPDATE lojista_ativacoes SET funcionalidades = funcionalidades || '{"lojaAndroid": true, "lojaIos": true}'::jsonb WHERE lojista_id = '<uuid>' RETURNING lojista_id, funcionalidades;
+```
+
+- Só o booleano `true` libera. Use sempre `||`, que preserva as outras chaves.
+- Retirar a liberação (`false`) esconde o campo e o botão e guarda o link.
+- **Painel**: vale ao recarregar a tela. **Página pública**: até ~90 s, mais uma visualização desatualizada.
+- **Rollback da API** para uma versão sem os botões: se o lojista gravar a aparência (ou as cores do Perfil) nesse intervalo, os links dele se perdem e precisam ser preenchidos de novo.
+
 ## Redefinir senha (RN36)
 
 `PATCH /v1/admin/lojistas/:id/senha` com o header `X-Admin-Key` e `{ "novaSenha": "..." }` (coleção `http/fase-1.http`). Sem a chave, a rota responde 404. Limite de 10 requisições por minuto.

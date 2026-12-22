@@ -2,14 +2,19 @@ import { v7 as uuidv7 } from 'uuid';
 import { StatusLojista } from '../../../src/modules/lojistas/models/status-lojista';
 import { criarAcessos } from '../../factories/acesso-filial.factory';
 import { criarFilial, type FilialCriada } from '../../factories/filial.factory';
-import { definirStatus, umLojista, type LojistaCriado } from '../../factories/lojista.factory';
+import {
+  definirFuncionalidades,
+  definirStatus,
+  umLojista,
+  type LojistaCriado,
+} from '../../factories/lojista.factory';
 import { AGORA_FIXO, criarApp, relogio, type AppDeTeste } from '../../helpers/app-de-teste';
 import { encerrarBanco, iniciarBanco, limparBanco, type BancoDeTeste } from '../../helpers/banco-de-teste';
 
 /** Relógio: 2026-11-09T15:00Z = 12h de 09/11 em São Paulo e 11h em Manaus. */
 const AGORA = new Date('2026-11-09T15:00:00Z');
 
-describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57, RN65, RN66)', () => {
+describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57, RN65, RN66, RN71)', () => {
   let banco: BancoDeTeste;
   let app: AppDeTeste;
   let lojista: LojistaCriado;
@@ -219,6 +224,33 @@ describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57, RN65, 
         expect(depois.pico).toEqual(antes.pico);
         expect(depois.cliquesWhatsapp).toBe(7);
       });
+    });
+  });
+
+  describe('Funcionalidade: cliques nas lojas de aplicativos (RN71)', () => {
+    beforeEach(async () => {
+      await criarAcessos(banco.sequelize, { tenantId: lojista.id, filialId: centro.id }, [
+        { data: '2026-11-02', hora: 9, quantidade: 1, cliquesLojaAndroid: 50 }, // fora dos 7 dias
+        { data: '2026-11-08', hora: 9, quantidade: 1, cliquesLojaAndroid: 3, cliquesLojaIos: 1 },
+        { data: '2026-11-09', hora: 9, quantidade: 0, cliquesLojaAndroid: 2 },
+      ]);
+      await criarAcessos(banco.sequelize, { tenantId: lojista.id, filialId: manaus.id }, [
+        { data: '2026-11-09', hora: 9, quantidade: 0, cliquesLojaAndroid: 4 },
+      ]);
+    });
+
+    it('Então soma por loja no período, respeita filialId e não altera o total de acessos', async () => {
+      await definirFuncionalidades(banco.sequelize, lojista.id, { lojaAndroid: true, lojaIos: true });
+      const todas = await resumo({ periodo: 7 }).expect(200);
+      expect(todas.body).toMatchObject({ total: 1, cliquesLojasApp: { android: 9, ios: 1 } });
+      const soManaus = await resumo({ periodo: 7, filialId: manaus.id }).expect(200);
+      expect(soManaus.body.cliquesLojasApp).toEqual({ android: 4, ios: 0 });
+    });
+
+    it('E só aparecem as lojas liberadas; sem nenhuma, vem {}', async () => {
+      expect((await resumo({ periodo: 7 }).expect(200)).body.cliquesLojasApp).toEqual({});
+      await definirFuncionalidades(banco.sequelize, lojista.id, { lojaIos: true });
+      expect((await resumo({ periodo: 7 }).expect(200)).body.cliquesLojasApp).toEqual({ ios: 1 });
     });
   });
 

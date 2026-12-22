@@ -1,5 +1,5 @@
 import { umEndereco } from '../../../../../test/factories/endereco-filial.factory';
-import { montarPagina, type FilialPublicaRow, type ProdutoRow } from '../montar-pagina';
+import { montarLojasApp, montarPagina, type FilialPublicaRow, type ProdutoRow } from '../montar-pagina';
 import { StatusLojista } from '../../../lojistas/models/status-lojista';
 
 const FILIAL: FilialPublicaRow = {
@@ -16,6 +16,7 @@ const FILIAL: FilialPublicaRow = {
     logoPath: null,
     configuracaoPagina: {},
     status: StatusLojista.ATIVO,
+    funcionalidades: {},
   },
 };
 
@@ -179,5 +180,21 @@ describe('Funcionalidade: Aparência montada junto da página (RN46, RN44)', () 
           produtos: [],
         }).aparencia.banner,
       ).toBeNull());
+  });
+
+  describe('Cenário: lojas de aplicativos = liberada × com link (RN67, RN69)', () => {
+    const android = 'https://play.google.com/store/apps/details?id=br.com.loja';
+    const ios = 'https://apps.apple.com/br/app/loja/id1';
+    const ambas = { lojaAndroid: true, lojaIos: true };
+
+    it.each<[string, unknown, object, object]>([
+      ['as duas', ambas, { android, ios }, { android, ios }],
+      ['liberadas, só uma com link', ambas, { ios }, { ios }],
+      ['com link, só uma liberada', { lojaAndroid: true }, { android, ios }, { android }],
+      ['com link, nenhuma liberada', {}, { android, ios }, {}],
+      ['liberadas, sem link', ambas, {}, {}],
+    ])('Dado %s', (_rotulo, funcionalidades, lojasApp, esperado) =>
+      expect(montarLojasApp({ lojasApp }, funcionalidades)).toEqual(esperado),
+    );
   });
 });

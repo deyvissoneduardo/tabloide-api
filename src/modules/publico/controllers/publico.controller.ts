@@ -28,10 +28,12 @@ import { LimitarRequisicoes } from '../../../common/throttle/limites-de-requisic
 import { ehAcessoContavel } from '../../acessos/domain/acesso-contavel';
 import { ehCliqueContavel, origemDaUrl, origemDoCliqueAceita } from '../../acessos/domain/clique-contavel';
 import { RegistroAcessosService } from '../../acessos/services/registro-acessos.service';
+import { RegistroCliquesLojaAppService } from '../../acessos/services/registro-cliques-loja-app.service';
 import { RegistroCliquesWhatsappService } from '../../acessos/services/registro-cliques-whatsapp.service';
 import { AppConfig } from '../../../config/app.config';
+import { ehLojaApp, LOJAS_APP } from '../../lojistas/domain/lojas-app';
 import { ifNoneMatchContem } from '../domain/etag';
-import { PublicoService } from '../services/publico.service';
+import { paginaNaoEncontrada, PublicoService } from '../services/publico.service';
 import { PaginaPublicaJson } from '../views/pagina-publica.view';
 
 /** RNF02: o navegador reaproveita por 30 s e revalida em segundo plano por até 5 min. */
@@ -50,6 +52,7 @@ export class PublicoController {
     private readonly publico: PublicoService,
     private readonly registroAcessos: RegistroAcessosService,
     private readonly registroCliques: RegistroCliquesWhatsappService,
+    private readonly registroCliquesLojaApp: RegistroCliquesLojaAppService,
     config: AppConfig,
   ) {
     this.origemPublica = origemDaUrl(config.publicBaseUrl);
@@ -139,6 +142,46 @@ export class PublicoController {
     ) {
       // nunca rejeita e tem limite de tempo (D10): a função não congela antes de gravar
       await this.registroCliques.registrar({
+        tenantId: pagina.tenantId,
+        filialId: pagina.filialId,
+        fuso: pagina.fuso,
+      });
+    }
+  }
+
+  /**
+   * RN70: toque no botão de uma loja de aplicativos, com as regras do clique do WhatsApp. Loja
+   * desconhecida dá o mesmo 404; loja sem botão na página responde 204 e não conta.
+   */
+  @Post('filiais/:codigo/cliques-loja-app/:loja')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Conta um clique no botão de uma loja de aplicativos da página pública (RN70)' })
+  @ApiParam({ name: 'codigo', description: 'Código público da filial (o mesmo do QR Code)' })
+  @ApiParam({ name: 'loja', enum: LOJAS_APP })
+  @ApiQuery({
+    name: 'origem',
+    required: false,
+    enum: ['painel'],
+    description:
+      'painel = o lojista vendo a própria página: o clique não conta (RN50). Outro valor é ignorado.',
+  })
+  @ApiNoContentResponse({ description: 'Sem corpo, tenha o clique contado ou não' })
+  @ApiRespostasDeErro(CodigoErro.RECURSO_NAO_ENCONTRADO, CodigoErro.MUITAS_TENTATIVAS)
+  async registrarCliqueLojaApp(
+    @Param('codigo') codigo: string,
+    @Param('loja') loja: string,
+    @Req() req: Request,
+  ): Promise<void> {
+    if (!ehLojaApp(loja)) throw paginaNaoEncontrada();
+    const pagina = await this.publico.obterPagina(codigo);
+    if (
+      pagina.lojasApp[loja] &&
+      origemDoCliqueAceita(req.get('origin'), this.origemPublica) &&
+      ehCliqueContavel({ metodo: req.method, userAgent: req.get('user-agent'), origem: req.query.origem })
+    ) {
+      await this.registroCliquesLojaApp.registrar({
+        loja,
         tenantId: pagina.tenantId,
         filialId: pagina.filialId,
         fuso: pagina.fuso,

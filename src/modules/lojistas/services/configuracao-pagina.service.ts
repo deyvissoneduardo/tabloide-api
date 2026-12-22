@@ -4,6 +4,8 @@ import { InjectModel } from '@nestjs/sequelize';
 import type { Transaction } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { EVENTO_CONTEUDO_ALTERADO } from '../../../common/eventos/conteudo-alterado.event';
+import { AppError } from '../../../common/errors/app.error';
+import { CodigoErro } from '../../../common/errors/codigos-erro';
 import { naoEncontrado } from '../../../common/errors/errors';
 import { mensagemDeErro } from '../../../common/errors/mensagem-de-erro';
 import type { PerfilImagem } from '../../midia/domain/perfis-imagem';
@@ -14,14 +16,17 @@ import {
   type ConfiguracaoPaginaGuardada,
   type EdicaoConfiguracaoPagina,
 } from '../domain/configuracao-pagina';
+import { normalizarFuncionalidades, type LojasLiberadas } from '../domain/funcionalidades';
+import { LOJAS_APP } from '../domain/lojas-app';
 import type { EditarConfiguracaoPaginaDto } from '../dtos/editar-configuracao-pagina.dto';
+import { LojistaAtivacao } from '../models/lojista-ativacao.model';
 import { Lojista } from '../models/lojista.model';
 import { configuracaoPaginaView, type ConfiguracaoPaginaView } from '../views/configuracao-pagina.view';
 
 const ATRIBUTOS = ['id', 'configuracaoPagina'];
 
 /**
- * Aparência da página pública (RN46–RN48), por lojista: vale para todas as filiais, por isso o
+ * Aparência da página pública (RN46–RN48, RN68), por lojista: vale para todas as filiais, por isso o
  * evento sai sem filialId. Não é auditada (como a identidade). Arquivos antigos ficam no storage.
  */
 @Injectable()
@@ -31,6 +36,7 @@ export class ConfiguracaoPaginaService {
   constructor(
     private readonly sequelize: Sequelize,
     @InjectModel(Lojista) private readonly lojistaModel: typeof Lojista,
+    @InjectModel(LojistaAtivacao) private readonly ativacaoModel: typeof LojistaAtivacao,
     private readonly midia: MidiaService,
     private readonly eventos: EventEmitter2,
   ) {}
@@ -38,7 +44,7 @@ export class ConfiguracaoPaginaService {
   async obter(tenantId: string): Promise<ConfiguracaoPaginaView> {
     const lojista = await this.lojistaModel.findOne({ where: { id: tenantId }, attributes: ATRIBUTOS });
     if (!lojista) throw naoEncontrado();
-    return this.view(normalizarConfiguracao(lojista.configuracaoPagina));
+    return this.view(normalizarConfiguracao(lojista.configuracaoPagina), await this.lojasLiberadas(tenantId));
   }
 
   editar(tenantId: string, dto: EditarConfiguracaoPaginaDto): Promise<ConfiguracaoPaginaView> {
@@ -46,6 +52,7 @@ export class ConfiguracaoPaginaService {
       banner: dto.banner,
       exibirNomeCategoria: dto.exibirNomeCategoria,
       cores: dto.cores,
+      lojasApp: dto.lojasApp,
     });
   }
 
@@ -88,7 +95,7 @@ export class ConfiguracaoPaginaService {
 
   /**
    * Lê com a linha travada (dois aparelhos não se sobrescrevem campo a campo), aplica a edição e
-   * grava. Sem mudança, não escreve nem emite.
+   * grava. Sem mudança, não escreve nem emite. RN67: campo de loja não liberada recusa a edição toda.
    */
   private alterar(tenantId: string, edicao: EdicaoConfiguracaoPagina): Promise<ConfiguracaoPaginaView> {
     return this.sequelize.transaction(async (transaction) => {
@@ -99,6 +106,9 @@ export class ConfiguracaoPaginaService {
         lock: transaction.LOCK.UPDATE,
       });
       if (!lojista) throw naoEncontrado();
+      const liberadas = await this.lojasLiberadas(tenantId, transaction);
+      if (LOJAS_APP.some((loja) => edicao.lojasApp?.[loja] !== undefined && !liberadas[loja]))
+        throw new AppError(CodigoErro.FUNCIONALIDADE_NAO_LIBERADA);
       const atual = normalizarConfiguracao(lojista.configuracaoPagina);
       const nova = aplicarEdicao(atual, edicao);
       if (JSON.stringify(nova) !== JSON.stringify(atual)) {
@@ -108,12 +118,22 @@ export class ConfiguracaoPaginaService {
         );
         this.emitirAposCommit(transaction, tenantId);
       }
-      return this.view(nova);
+      return this.view(nova, liberadas);
     });
   }
 
-  private view(config: ConfiguracaoPaginaGuardada): ConfiguracaoPaginaView {
-    return configuracaoPaginaView(config, (caminho) => this.midia.urlPublica(caminho) as string);
+  /** Consulta à parte: o FOR UPDATE do alterar não aceita o LEFT JOIN de um include. */
+  private async lojasLiberadas(tenantId: string, transaction?: Transaction): Promise<LojasLiberadas> {
+    const ativacao = await this.ativacaoModel.findOne({
+      where: { lojistaId: tenantId },
+      attributes: ['lojistaId', 'funcionalidades'],
+      transaction,
+    });
+    return normalizarFuncionalidades(ativacao?.funcionalidades).lojasApp;
+  }
+
+  private view(config: ConfiguracaoPaginaGuardada, liberadas: LojasLiberadas): ConfiguracaoPaginaView {
+    return configuracaoPaginaView(config, liberadas, (caminho) => this.midia.urlPublica(caminho) as string);
   }
 
   private emitirAposCommit(transaction: Transaction, tenantId: string): void {

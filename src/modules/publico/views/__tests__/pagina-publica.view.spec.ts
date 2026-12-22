@@ -35,6 +35,7 @@ const umaPagina = (
     lojista?: object;
     whatsapp?: string | null;
     whatsappMensagem?: string | null;
+    lojasApp?: PaginaPublica['lojasApp'];
   } = {},
 ) => {
   const lojista = {
@@ -67,6 +68,7 @@ const umaPagina = (
       },
     ],
     aparencia: montarAparencia(lojista.configuracaoPagina, panfleto),
+    lojasApp: dados.lojasApp ?? {},
   } as PaginaPublica;
 };
 
@@ -428,5 +430,17 @@ describe('Funcionalidade: Aparência na resposta pública (RN46, RN47, RN48)', (
           }),
         ),
       ).not.toMatch(/Path"/));
+  });
+
+  describe('Cenário: botões das lojas de aplicativos (RN69)', () => {
+    const ios = 'https://apps.apple.com/br/app/loja/id1';
+
+    it('Então lojista.lojasApp só traz as lojas exibidas', () =>
+      expect(paginaPublicaView(umaPagina({ lojasApp: { ios } }), false, url, HOJE).lojista.lojasApp).toEqual({
+        ios,
+      }));
+
+    it('E sem nenhuma a chave não existe', () =>
+      expect(paginaPublicaView(umaPagina(), false, url, HOJE).lojista).not.toHaveProperty('lojasApp'));
   });
 });

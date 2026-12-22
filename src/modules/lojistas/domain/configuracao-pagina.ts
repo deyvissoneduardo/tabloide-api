@@ -1,7 +1,8 @@
 import { COR_HEX } from '../../../common/validators/validadores';
+import { linkLojaValido, type LinksLojasApp, type LojaApp } from './lojas-app';
 
 /**
- * Aparência da página pública por lojista (RN46, RN47, RN48), guardada em
+ * Aparência da página pública por lojista (RN46, RN47, RN48, RN68), guardada em
  * lojistas.configuracao_pagina (jsonb). Chave ausente = padrão; tudo passa por normalizarConfiguracao.
  */
 
@@ -52,6 +53,8 @@ export interface ConfiguracaoPaginaGuardada {
   banner: BannerGuardado;
   exibirNomeCategoria: boolean;
   cores: CoresGuardadas;
+  /** RN68: guardados mesmo sem a liberação (RN67); quem exibe é que cruza com ela. */
+  lojasApp: LinksLojasApp;
 }
 
 /** Edição já validada (DTO) ou vinda dos uploads. Ausente (undefined) = mantém. */
@@ -67,6 +70,8 @@ export interface EdicaoConfiguracaoPagina {
   };
   exibirNomeCategoria?: boolean;
   cores?: Partial<CoresGuardadas>;
+  /** null remove o link. */
+  lojasApp?: Partial<LinksLojasApp>;
 }
 
 const ehObjeto = (v: unknown): v is Record<string, unknown> =>
@@ -76,6 +81,8 @@ const textoAte = (v: unknown, limite: number): string | null =>
   typeof v === 'string' && v.length > 0 && v.length <= limite ? v : null;
 
 const cor = (v: unknown): string | null => (typeof v === 'string' && COR_HEX.test(v) ? v : null);
+
+const link = (loja: LojaApp, v: unknown): string | null => (linkLojaValido(loja, v) ? v : null);
 
 function normalizarCampanha(v: unknown): CampanhaGuardada | null {
   if (!ehObjeto(v)) return null;
@@ -91,6 +98,7 @@ export function normalizarConfiguracao(bruto: unknown): ConfiguracaoPaginaGuarda
   const raiz = ehObjeto(bruto) ? bruto : {};
   const banner = ehObjeto(raiz.banner) ? raiz.banner : {};
   const cores = ehObjeto(raiz.cores) ? raiz.cores : {};
+  const lojasApp = ehObjeto(raiz.lojasApp) ? raiz.lojasApp : {};
   return {
     banner: {
       exibir: banner.exibir === true,
@@ -100,6 +108,7 @@ export function normalizarConfiguracao(bruto: unknown): ConfiguracaoPaginaGuarda
     },
     exibirNomeCategoria: raiz.exibirNomeCategoria !== false,
     cores: Object.fromEntries(CHAVES_COR.map((chave) => [chave, cor(cores[chave])])) as CoresGuardadas,
+    lojasApp: { android: link('android', lojasApp.android), ios: link('ios', lojasApp.ios) },
   };
 }
 
@@ -140,6 +149,7 @@ export function aplicarEdicao(
   edicao: EdicaoConfiguracaoPagina,
 ): ConfiguracaoPaginaGuardada {
   const banner = edicao.banner ?? {};
+  const lojasApp = edicao.lojasApp ?? {};
   const cores = { ...atual.cores };
   for (const chave of CHAVES_COR) {
     const valor = edicao.cores?.[chave];
@@ -154,5 +164,9 @@ export function aplicarEdicao(
     },
     exibirNomeCategoria: edicao.exibirNomeCategoria ?? atual.exibirNomeCategoria,
     cores,
+    lojasApp: {
+      android: lojasApp.android === undefined ? atual.lojasApp.android : lojasApp.android,
+      ios: lojasApp.ios === undefined ? atual.lojasApp.ios : lojasApp.ios,
+    },
   };
 }

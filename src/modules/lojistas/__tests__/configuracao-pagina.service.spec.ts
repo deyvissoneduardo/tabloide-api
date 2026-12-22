@@ -5,6 +5,7 @@ import { sequelizeFake, transacaoFake } from '../../../../test/helpers/transacao
 import { AppError } from '../../../common/errors/app.error';
 import { CodigoErro } from '../../../common/errors/codigos-erro';
 import type { MidiaService } from '../../midia/services/midia.service';
+import type { LojistaAtivacao } from '../models/lojista-ativacao.model';
 import type { Lojista } from '../models/lojista.model';
 import { ConfiguracaoPaginaService } from '../services/configuracao-pagina.service';
 
@@ -12,6 +13,7 @@ const EVENTO = 'filial.conteudo-alterado';
 
 describe('Funcionalidade: Aparência da página do lojista (RN46, RN47, RN48)', () => {
   const lojistaModel = { findOne: jest.fn(), update: jest.fn() };
+  const ativacaoModel = { findOne: jest.fn() };
   const midia = { processar: jest.fn(), salvar: jest.fn(), urlPublica: jest.fn() };
   const eventos = { emit: jest.fn() };
   const sequelize = { transaction: jest.fn() };
@@ -19,6 +21,7 @@ describe('Funcionalidade: Aparência da página do lojista (RN46, RN47, RN48)', 
   const service = new ConfiguracaoPaginaService(
     sequelize as unknown as Sequelize,
     lojistaModel as unknown as typeof Lojista,
+    ativacaoModel as unknown as typeof LojistaAtivacao,
     midia as unknown as MidiaService,
     eventos as unknown as EventEmitter2,
   );
@@ -26,6 +29,7 @@ describe('Funcionalidade: Aparência da página do lojista (RN46, RN47, RN48)', 
 
   const comConfiguracao = (configuracaoPagina: unknown) =>
     lojistaModel.findOne.mockResolvedValue({ id: 't1', configuracaoPagina });
+  const liberar = (funcionalidades: unknown) => ativacaoModel.findOne.mockResolvedValue({ funcionalidades });
   const gravada = () => lojistaModel.update.mock.calls[0]![0].configuracaoPagina;
 
   beforeEach(() => {
@@ -33,6 +37,7 @@ describe('Funcionalidade: Aparência da página do lojista (RN46, RN47, RN48)', 
     transacao = transacaoFake();
     sequelize.transaction.mockImplementation(sequelizeFake(transacao).transaction);
     comConfiguracao({});
+    liberar({});
     midia.urlPublica.mockImplementation((c: string | null) => (c ? `https://cdn/${c}` : null));
     avisos = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
   });
@@ -55,6 +60,7 @@ describe('Funcionalidade: Aparência da página do lojista (RN46, RN47, RN48)', 
           fundoBanner: null,
           categoria: null,
         },
+        lojasApp: { android: { liberado: false, url: null }, ios: { liberado: false, url: null } },
       });
       expect(lojistaModel.findOne).toHaveBeenCalledWith({
         where: { id: 't1' },
@@ -238,6 +244,57 @@ describe('Funcionalidade: Aparência da página do lojista (RN46, RN47, RN48)', 
       const view = await service.removerFotoBanner('t1');
       expect(view.banner.campanha).toEqual({ tipo: 'DESCRICAO', descricao: 'x' });
       expect(lojistaModel.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Funcionalidade: links das lojas de aplicativos (RN67, RN68)', () => {
+    const android = 'https://play.google.com/store/apps/details?id=br.com.loja';
+    const ios = 'https://apps.apple.com/br/app/loja/id1';
+
+    it('Dado uma loja liberada e outra não, então a não liberada sai com url null, mesmo com link', async () => {
+      comConfiguracao({ lojasApp: { android, ios } });
+      liberar({ lojaAndroid: true });
+      expect((await service.obter('t1')).lojasApp).toEqual({
+        android: { liberado: true, url: android },
+        ios: { liberado: false, url: null },
+      });
+    });
+
+    it('Dado loja liberada, então grava, emite e lê a liberação do tenant na mesma transação', async () => {
+      liberar({ lojaAndroid: true });
+      const view = await service.editar('t1', { lojasApp: { android } });
+      expect(gravada().lojasApp).toEqual({ android, ios: null });
+      expect(view.lojasApp.android).toEqual({ liberado: true, url: android });
+      expect(eventos.emit).toHaveBeenCalledWith(EVENTO, { tenantId: 't1' });
+      expect(ativacaoModel.findOne).toHaveBeenCalledWith({
+        where: { lojistaId: 't1' },
+        attributes: ['lojistaId', 'funcionalidades'],
+        transaction: transacao,
+      });
+    });
+
+    it.each([
+      ['link', { ios }],
+      ['null', { ios: null }],
+      ['uma liberada e outra não', { android, ios }],
+    ])('Dado loja não liberada com %s, então 403 e nada é gravado', async (_rotulo, lojasApp) => {
+      liberar({ lojaAndroid: true });
+      await expect(service.editar('t1', { exibirNomeCategoria: false, lojasApp })).rejects.toMatchObject({
+        codigo: CodigoErro.FUNCIONALIDADE_NAO_LIBERADA,
+      });
+      expect(lojistaModel.update).not.toHaveBeenCalled();
+      expect(eventos.emit).not.toHaveBeenCalled();
+    });
+
+    it('Dado liberação retirada, então editar outra coisa preserva os links guardados', async () => {
+      comConfiguracao({ lojasApp: { android, ios } });
+      await service.editar('t1', { cores: { texto: '#112233' } });
+      expect(gravada().lojasApp).toEqual({ android, ios });
+    });
+
+    it('E sem linha de ativação nada está liberado', async () => {
+      ativacaoModel.findOne.mockResolvedValue(null);
+      expect((await service.obter('t1')).lojasApp.android.liberado).toBe(false);
     });
   });
 });

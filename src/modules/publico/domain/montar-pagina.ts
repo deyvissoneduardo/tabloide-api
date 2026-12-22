@@ -8,6 +8,8 @@ import {
   type CoresGuardadas,
   type CoresResolvidas,
 } from '../../lojistas/domain/configuracao-pagina';
+import { normalizarFuncionalidades } from '../../lojistas/domain/funcionalidades';
+import type { LojaApp } from '../../lojistas/domain/lojas-app';
 import type { StatusLojista } from '../../lojistas/models/status-lojista';
 import type { TipoArquivoPanfleto } from '../../panfletos/domain/tipo-arquivo';
 
@@ -30,6 +32,8 @@ export interface FilialPublicaRow {
     /** lojistas.configuracao_pagina como está no banco (RN46–RN48); normalizado aqui. */
     configuracaoPagina: unknown;
     status: StatusLojista;
+    /** lojista_ativacoes.funcionalidades como está no banco (RN67); normalizado aqui. */
+    funcionalidades: unknown;
   };
 }
 
@@ -73,11 +77,15 @@ export interface AparenciaDaPagina {
   banner: Omit<BannerGuardado, 'exibir'> | null;
 }
 
+/** RN69: só as lojas liberadas e com link. */
+export type LojasAppDaPagina = Partial<Record<LojaApp, string>>;
+
 export interface PaginaPublica {
   filial: FilialPublicaRow;
   panfleto: PanfletoRow | null;
   categorias: CategoriaDaPagina[];
   aparencia: AparenciaDaPagina;
+  lojasApp: LojasAppDaPagina;
 }
 
 /** A regra do banner fica só aqui: o React decide por aparencia.banner != null. */
@@ -92,6 +100,16 @@ export function montarAparencia(
     cores: resolverCores(config.cores),
     exibirNomeCategoria: config.exibirNomeCategoria,
     banner: exibir && panfleto === null ? banner : null,
+  };
+}
+
+/** RN67/RN69: cruza a liberação com o link guardado, com ou sem panfleto em exibição (RN44). */
+export function montarLojasApp(configuracaoPagina: unknown, funcionalidades: unknown): LojasAppDaPagina {
+  const { android, ios } = normalizarConfiguracao(configuracaoPagina).lojasApp;
+  const liberadas = normalizarFuncionalidades(funcionalidades).lojasApp;
+  return {
+    ...(liberadas.android && android !== null ? { android } : {}),
+    ...(liberadas.ios && ios !== null ? { ios } : {}),
   };
 }
 
@@ -126,5 +144,9 @@ export function montarPagina(entrada: {
     panfleto: entrada.panfleto,
     categorias,
     aparencia: montarAparencia(entrada.filial.lojista.configuracaoPagina, entrada.panfleto),
+    lojasApp: montarLojasApp(
+      entrada.filial.lojista.configuracaoPagina,
+      entrada.filial.lojista.funcionalidades,
+    ),
   };
 }

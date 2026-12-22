@@ -25,6 +25,11 @@ const CORES_NULAS = {
   categoria: null,
 };
 
+const SEM_LOJAS_APP = {
+  android: { liberado: false, url: null },
+  ios: { liberado: false, url: null },
+};
+
 describe('Funcionalidade: Aparência da página pela API (RN46, RN47, RN48)', () => {
   let banco: BancoDeTeste;
   let app: AppDeTeste;
@@ -65,6 +70,7 @@ describe('Funcionalidade: Aparência da página pela API (RN46, RN47, RN48)', ()
         banner: { exibir: false, nome: null, urlLogo: null, campanha: null },
         exibirNomeCategoria: true,
         cores: CORES_NULAS,
+        lojasApp: SEM_LOJAS_APP,
       });
       expect((await publica()).body.aparencia).toEqual({
         cores: {
@@ -93,6 +99,7 @@ describe('Funcionalidade: Aparência da página pela API (RN46, RN47, RN48)', ()
         banner: { exibir: true, nome: 'Semana do Hortifrúti', urlLogo: null, campanha: null },
         exibirNomeCategoria: false,
         cores: { ...CORES_NULAS, primaria: '#C8102E' },
+        lojasApp: SEM_LOJAS_APP,
       });
       expect((await app.http().get(ROTA).set(auth()).expect(200)).body).toEqual(r.body);
     });

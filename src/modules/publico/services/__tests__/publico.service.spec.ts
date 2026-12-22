@@ -180,6 +180,35 @@ describe('Funcionalidade: Obter página pública da filial (RN23, RN27–RN32, R
       });
     });
 
+    describe('Cenário: lojas de aplicativos com o panfleto em exibição (RN69, RN70)', () => {
+      const LINKS = {
+        android: 'https://play.google.com/store/apps/details?id=br.com.loja',
+        ios: 'https://apps.apple.com/br/app/loja/id1234567890',
+      };
+      const comPanfleto = async (funcionalidades: object) => {
+        query.buscarFilialPorCodigo.mockResolvedValue(
+          umaFilialPublica().comSePanfleto().comLojasApp(funcionalidades, LINKS).build(),
+        );
+        query.buscarPanfletoVigente.mockResolvedValue(panfletoVigente);
+        const pronta = await service.obterPagina(CODIGO);
+        return { pronta, corpo: JSON.parse(pronta.corpo) };
+      };
+
+      it('Então a loja liberada aparece no corpo e o clique dela conta', async () => {
+        const { pronta, corpo } = await comPanfleto({ lojaAndroid: true });
+        expect(corpo.panfleto).not.toBeNull();
+        expect(corpo.lojista.lojasApp).toEqual({ android: LINKS.android });
+        expect(pronta.lojasApp).toEqual({ android: true, ios: false });
+        expect(corpo).not.toHaveProperty('lojasApp');
+      });
+
+      it('E sem liberação não há botão nem clique a contar, mesmo com link guardado', async () => {
+        const { pronta, corpo } = await comPanfleto({});
+        expect(corpo.lojista).not.toHaveProperty('lojasApp');
+        expect(pronta.lojasApp).toEqual({ android: false, ios: false });
+      });
+    });
+
     describe('Cenário: sePanfleto ligado e sem panfleto vigente', () => {
       it('Então panfleto null e estrutura com as categorias', async () => {
         query.buscarFilialPorCodigo.mockResolvedValue(umaFilialPublica().comSePanfleto().build());

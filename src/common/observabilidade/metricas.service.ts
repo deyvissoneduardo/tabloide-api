@@ -63,6 +63,22 @@ export class MetricasService {
     registers: [this.registro],
   });
 
+  /** RN70: cliques nos botões das lojas de aplicativos gravados em acessos_filial. */
+  readonly cliquesLojaAppRegistrados = new Counter({
+    name: 'cliques_loja_app_registrados_total',
+    help: 'Cliques nos botões das lojas de aplicativos da página pública gravados, por loja',
+    labelNames: ['loja'],
+    registers: [this.registro],
+  });
+
+  /** O POST responde 204 mesmo assim; a contagem daquele clique se perde. */
+  readonly cliquesLojaAppFalhas = new Counter({
+    name: 'cliques_loja_app_registro_falhas_total',
+    help: 'Cliques nos botões das lojas de aplicativos não gravados, por loja e motivo',
+    labelNames: ['loja', 'motivo'],
+    registers: [this.registro],
+  });
+
   readonly poolEmUso = new Gauge({
     name: 'db_pool_em_uso',
     help: 'Conexões do pool em uso',
@@ -97,6 +113,14 @@ export class MetricasService {
 
   contarFalhaRegistroCliqueWhatsapp(motivo: MotivoFalhaRegistroClique): void {
     this.cliquesWhatsappFalhas.inc({ motivo });
+  }
+
+  contarCliqueLojaAppRegistrado(loja: string): void {
+    this.cliquesLojaAppRegistrados.inc({ loja });
+  }
+
+  contarFalhaRegistroCliqueLojaApp(loja: string, motivo: MotivoFalhaRegistroClique): void {
+    this.cliquesLojaAppFalhas.inc({ loja, motivo });
   }
 
   async texto(): Promise<string> {
