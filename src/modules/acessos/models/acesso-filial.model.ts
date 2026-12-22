@@ -11,10 +11,16 @@ export interface AtributosAcessoFilial {
   quantidade: number;
   /** RN64: cliques no botão de WhatsApp na hora. Linha só de clique tem quantidade = 0. */
   cliquesWhatsapp: number;
+  /** RN70: cliques no botão da Google Play na hora. */
+  cliquesLojaAndroid: number;
+  /** RN70: cliques no botão da App Store na hora. */
+  cliquesLojaIos: number;
 }
 
-export type AtributosCriacaoAcessoFilial = Omit<AtributosAcessoFilial, 'cliquesWhatsapp'> &
-  Partial<Pick<AtributosAcessoFilial, 'cliquesWhatsapp'>>;
+type ColunasDeClique = 'cliquesWhatsapp' | 'cliquesLojaAndroid' | 'cliquesLojaIos';
+
+export type AtributosCriacaoAcessoFilial = Omit<AtributosAcessoFilial, ColunasDeClique> &
+  Partial<Pick<AtributosAcessoFilial, ColunasDeClique>>;
 
 /**
  * Acessos à página pública agregados por filial, data e hora locais (RN50–RN52). Sem dado pessoal.
@@ -44,4 +50,10 @@ export class AcessoFilial extends Model<AtributosAcessoFilial, AtributosCriacaoA
 
   @Column(DataType.INTEGER)
   declare cliquesWhatsapp: CreationOptional<number>;
+
+  @Column(DataType.INTEGER)
+  declare cliquesLojaAndroid: CreationOptional<number>;
+
+  @Column(DataType.INTEGER)
+  declare cliquesLojaIos: CreationOptional<number>;
 }

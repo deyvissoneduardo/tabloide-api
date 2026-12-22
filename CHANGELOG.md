@@ -5,6 +5,20 @@ Todas as mudanças relevantes da API do Tabloide Digital. O formato segue o
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). As tags são criadas por
 `npm run release` (`scripts/release.sh`) no merge da PR para a `main`.
 
+## [Não lançado]
+
+### Adicionado
+- **Botões das lojas de aplicativos (RN67–RN71).**
+  - **Liberação:** por lojista e por loja, direto no banco, em
+    `lojista_ativacoes.funcionalidades` (`lojaAndroid`, `lojaIos`).
+  - **Aparência:** `GET` e `PATCH /v1/painel/lojista/pagina` ganham `lojasApp`, só com
+    links da Google Play e da App Store. Loja não liberada responde 403
+    `FUNCIONALIDADE_NAO_LIBERADA`.
+  - **Página pública:** expõe `lojista.lojasApp` só com as lojas liberadas e com link.
+  - **Nova rota `POST /v1/publico/filiais/:codigo/cliques-loja-app/:loja`**, com as
+    mesmas regras do clique no WhatsApp.
+  - **Painel de acessos:** ganha `cliquesLojasApp`, com o total de cada loja liberada.
+
 ## [1.1.0] - 2026-12-09
 
 ### Adicionado

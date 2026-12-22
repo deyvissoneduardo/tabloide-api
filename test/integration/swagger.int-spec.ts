@@ -184,6 +184,24 @@ describe('Funcionalidade: Documentação OpenAPI', () => {
       expect(resumo.taxaCliqueWhatsapp).toBeDefined();
     });
 
+    it('E as lojas de aplicativos na aparência, na pública, na rota do clique e no resumo (RN67–RN71)', () => {
+      const schemas = spec.components.schemas;
+      const lojas = (schema: string) => Object.keys(schemas[schema]!.properties!).sort();
+      for (const schema of [
+        'EditarLojasAppDto',
+        'LojasAppView',
+        'LojasAppPublicasJson',
+        'CliquesLojasAppView',
+      ])
+        expect(lojas(schema)).toEqual(['android', 'ios']);
+      expect(schemas.ConfiguracaoPaginaView!.properties!.lojasApp).toBeDefined();
+      expect(schemas.LojistaPublicoJson!.properties!.lojasApp).toBeDefined();
+      expect(schemas.ResumoAcessosView!.properties!.cliquesLojasApp).toBeDefined();
+      const clique = spec.paths['/v1/publico/filiais/{codigo}/cliques-loja-app/{loja}']!.post!;
+      expect(clique.security).toBeUndefined();
+      expect(clique.responses['204']).toBeDefined();
+    });
+
     it('E a aparência da página tem as rotas do painel e o bloco aparencia na pública (RN46–RN48)', () => {
       const rota = spec.paths['/v1/painel/lojista/pagina']!;
       expect(rota.get!.security).toEqual([{ jwt: [] }]);

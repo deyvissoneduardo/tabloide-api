@@ -86,3 +86,37 @@ User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) Safari/604.1
 ### Resumo do painel com cliquesWhatsapp, taxaCliqueWhatsapp e as séries por filial e por dia
 GET {{base}}/painel/acessos?periodo=7
 Authorization: Bearer {{token}}
+
+# ---------------------------------------------------------------------------------------------
+# Botões das lojas de aplicativos (RN67–RN71). Contratos: docs/plano_lojas_app/api.md §3.
+# Antes, libere o lojista com o SQL de src/database/admin-ativacao.sql; sem isso o PATCH dá 403.
+
+### Aparência com lojasApp { android, ios }: { liberado, url }
+GET {{base}}/painel/lojista/pagina
+Authorization: Bearer {{token}}
+
+### Informar o link da Google Play e remover o da App Store
+PATCH {{base}}/painel/lojista/pagina
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "lojasApp": { "android": "https://play.google.com/store/apps/details?id=br.com.loja", "ios": null } }
+
+### Link de outro site (400 no campo lojasApp.android)
+PATCH {{base}}/painel/lojista/pagina
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "lojasApp": { "android": "https://play.google.com.golpe.com/store/apps/details?id=x" } }
+
+### Página pública: lojista.lojasApp só com as lojas liberadas e com link
+GET {{base}}/publico/filiais/{{codigoWhatsapp}}
+
+### Clique no botão da Google Play: 204 e conta 1 clique (troque por ios para a App Store)
+POST {{base}}/publico/filiais/{{codigoWhatsapp}}/cliques-loja-app/android
+Content-Type: text/plain
+User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) Safari/604.1
+
+### Resumo do painel com cliquesLojasApp (só as lojas liberadas)
+GET {{base}}/painel/acessos?periodo=7
+Authorization: Bearer {{token}}

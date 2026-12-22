@@ -20,7 +20,7 @@ const SQL_FILIAL_POR_CODIGO = `
          f.se_panfleto AS "sePanfleto", f.whatsapp, f.whatsapp_mensagem AS "whatsappMensagem",
          e.cep, e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, e.uf,
          l.nome_fantasia AS "nomeFantasia", l.logo_path AS "logoPath",
-         l.configuracao_pagina AS "configuracaoPagina", a.status
+         l.configuracao_pagina AS "configuracaoPagina", a.status, a.funcionalidades
   FROM filiais f
   JOIN lojistas l          ON l.id = f.tenant_id
   JOIN lojista_ativacoes a ON a.lojista_id = l.id
@@ -44,6 +44,7 @@ interface LinhaFilial extends ColunasEndereco {
   nomeFantasia: string;
   logoPath: string | null;
   configuracaoPagina: unknown;
+  funcionalidades: unknown;
   status: StatusLojista;
 }
 
@@ -62,7 +63,7 @@ export class PaginaPublicaQuery {
       type: QueryTypes.SELECT,
     });
     if (!linha) return null;
-    const { nomeFantasia, logoPath, configuracaoPagina, status, ...resto } = linha;
+    const { nomeFantasia, logoPath, configuracaoPagina, status, funcionalidades, ...resto } = linha;
     const { cep, logradouro, numero, complemento, bairro, cidade, uf, ...filial } = resto;
     // as colunas são NOT NULL: só vêm null juntas, quando a filial não tem endereço
     const endereco =
@@ -70,7 +71,7 @@ export class PaginaPublicaQuery {
     return {
       ...filial,
       endereco,
-      lojista: { nomeFantasia, logoPath, configuracaoPagina, status },
+      lojista: { nomeFantasia, logoPath, configuracaoPagina, status, funcionalidades },
     };
   }
 

@@ -3,6 +3,7 @@ import { ClockService } from '../../../common/clock/clock.service';
 import { naoEncontrado } from '../../../common/errors/errors';
 import { hojeNoFuso, type DataISO } from '../../../common/utils/date-only';
 import { AppConfig } from '../../../config/app.config';
+import { normalizarFuncionalidades } from '../../lojistas/domain/funcionalidades';
 import { montarResumo, type ResumoAcessos } from '../domain/montar-resumo';
 import {
   garantirPeriodoValido,
@@ -16,7 +17,7 @@ import { AcessosQuery, type IntervaloDeFilial } from './acessos.query';
 const maior = (datas: DataISO[]): DataISO => datas.reduce((a, b) => (b > a ? b : a));
 const menor = (datas: DataISO[]): DataISO => datas.reduce((a, b) => (b < a ? b : a));
 
-/** GET /v1/painel/acessos: resumo do lojista (RN53, RN54, RN57). */
+/** GET /v1/painel/acessos: resumo do lojista (RN53, RN54, RN57, RN71). */
 @Injectable()
 export class ResumoAcessosService {
   constructor(
@@ -51,10 +52,11 @@ export class ResumoAcessosService {
         ? { inicio: menor(doFiltro.map((i) => i.inicio)), fim: maior(doFiltro.map((i) => i.fim)) }
         : intervaloDaFilial(periodo, hojeDoLojista);
 
-    const [totaisPorFilial, agregados, iniciosPanfleto] = await Promise.all([
+    const [totaisPorFilial, agregados, iniciosPanfleto, funcionalidades] = await Promise.all([
       this.query.totaisPorFilial(tenantId, intervalos),
       this.query.agregados(tenantId, doFiltro, q.filialId),
       this.query.iniciosPanfleto(tenantId, intervalo, q.filialId),
+      this.query.funcionalidadesDoLojista(tenantId),
     ]);
 
     return montarResumo({
@@ -63,6 +65,7 @@ export class ResumoAcessosService {
       totaisPorFilial,
       ...agregados,
       iniciosPanfleto,
+      lojasLiberadas: normalizarFuncionalidades(funcionalidades).lojasApp,
     });
   }
 }

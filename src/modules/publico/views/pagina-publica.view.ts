@@ -17,12 +17,22 @@ export class ProdutoPublicoJson {
   validoAte?: DataISO;
 }
 
+/** RN69: cada chave só existe com a loja liberada e com link. */
+export class LojasAppPublicasJson {
+  @ApiProperty({ required: false, example: 'https://play.google.com/store/apps/details?id=br.com.loja' })
+  android?: string;
+  @ApiProperty({ required: false, example: 'https://apps.apple.com/br/app/loja/id1234567890' })
+  ios?: string;
+}
+
 export class LojistaPublicoJson {
   nome!: string;
   logoUrl!: string | null;
   /** Valor cru escolhido (null = padrão), mantido para o React antigo; use aparencia.cores. */
   corPrimaria!: string | null;
   corSecundaria!: string | null;
+  /** RN69: botões das lojas de aplicativos; ausente = nenhum. */
+  lojasApp?: LojasAppPublicasJson;
 }
 
 /** RN48: sempre as 10 cores, já resolvidas (#RRGGBB). */
@@ -176,6 +186,7 @@ export function paginaPublicaView(
       logoUrl: filial.lojista.logoPath === null ? null : url(filial.lojista.logoPath),
       corPrimaria: pagina.aparencia.coresEscolhidas.primaria,
       corSecundaria: pagina.aparencia.coresEscolhidas.secundaria,
+      ...seHouver('lojasApp', Object.keys(pagina.lojasApp).length > 0 ? { ...pagina.lojasApp } : null),
     },
     sePanfleto,
     filial: {

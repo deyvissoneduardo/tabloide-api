@@ -8,6 +8,8 @@ const INTERVALOS = [
   { filialId: 'f2', inicio: d('2026-10-31'), fim: d('2026-11-06') },
 ];
 
+const LOJAS = { cliquesAndroid: 4, cliquesIos: 3 };
+
 /** O SQL roda de verdade nos testes de integração; aqui só o contrato com o banco (D9). */
 describe('Funcionalidade: consultas do painel de acessos (D9)', () => {
   const sequelize = { query: jest.fn() };
@@ -59,14 +61,14 @@ describe('Funcionalidade: consultas do painel de acessos (D9)', () => {
   describe('Cenário: agregados por GROUPING SETS', () => {
     it('Então separa as linhas por data, hora e dia da semana', async () => {
       sequelize.query.mockResolvedValue([
-        { data: '2026-11-02', hora: null, diaSemana: 1, gData: 0, gHora: 1, total: 5, cliques: 2 },
-        { data: null, hora: 9, diaSemana: null, gData: 1, gHora: 0, total: 5, cliques: 2 },
-        { data: null, hora: null, diaSemana: 1, gData: 1, gHora: 1, total: 5, cliques: 2 },
+        { data: '2026-11-02', hora: null, diaSemana: 1, gData: 0, gHora: 1, total: 5, cliques: 2, ...LOJAS },
+        { data: null, hora: 9, diaSemana: null, gData: 1, gHora: 0, total: 5, cliques: 2, ...LOJAS },
+        { data: null, hora: null, diaSemana: 1, gData: 1, gHora: 1, total: 5, cliques: 2, ...LOJAS },
       ]);
       const r = await query.agregados('t1', INTERVALOS, 'f1');
       // RN64/D12: cliques só por data; hora e dia da semana (pico) continuam só com acessos
       expect(r).toEqual({
-        porData: [{ data: '2026-11-02', total: 5, cliques: 2 }],
+        porData: [{ data: '2026-11-02', total: 5, cliques: 2, cliquesLojasApp: { android: 4, ios: 3 } }],
         porHora: [{ hora: 9, total: 5 }],
         porDiaSemana: [{ diaSemana: 1, total: 5 }],
       });
@@ -105,6 +107,20 @@ describe('Funcionalidade: consultas do painel de acessos (D9)', () => {
       expect(await query.agregados('t1', [])).toEqual({ porData: [], porHora: [], porDiaSemana: [] });
       expect(await query.somaPorIntervalos('t1', 'f1', [])).toEqual(new Map());
       expect(sequelize.query).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Cenário: funcionalidades do lojista (RN67)', () => {
+    it('Então filtra pelo tenant e devolve o jsonb cru', async () => {
+      sequelize.query.mockResolvedValue([{ funcionalidades: { lojaIos: true } }]);
+      expect(await query.funcionalidadesDoLojista('t1')).toEqual({ lojaIos: true });
+      expect(chamada()[0]).toContain('lojista_id = :tenantId');
+      expect(chamada()[1].replacements).toEqual({ tenantId: 't1' });
+    });
+
+    it('E sem linha devolve undefined', async () => {
+      sequelize.query.mockResolvedValue([]);
+      expect(await query.funcionalidadesDoLojista('t1')).toBeUndefined();
     });
   });
 });

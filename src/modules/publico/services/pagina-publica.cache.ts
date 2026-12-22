@@ -8,6 +8,7 @@ import {
 import { MetricasService } from '../../../common/observabilidade/metricas.service';
 import type { DataISO } from '../../../common/utils/date-only';
 import { AppConfig } from '../../../config/app.config';
+import type { LojaApp } from '../../lojistas/domain/lojas-app';
 
 export interface PaginaPublicaPronta {
   /** JSON já serializado: o controller não serializa de novo. */
@@ -22,6 +23,8 @@ export interface PaginaPublicaPronta {
   filialId: string;
   /** RN63/D8: o POST do clique só conta com WhatsApp; fica fora do corpo e do ETag. */
   temWhatsapp: boolean;
+  /** RN70: o POST do clique só conta com o botão exibido; fica fora do corpo. */
+  lojasApp: Record<LojaApp, boolean>;
 }
 
 export type ResultadoCache = { tipo: 'positivo'; pagina: PaginaPublicaPronta } | { tipo: 'negativo' };

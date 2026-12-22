@@ -27,6 +27,7 @@ export enum CodigoErro {
   PDF_INVALIDO = 'PDF_INVALIDO',
   PDF_MUITO_GRANDE = 'PDF_MUITO_GRANDE',
   PERIODO_INVALIDO = 'PERIODO_INVALIDO',
+  FUNCIONALIDADE_NAO_LIBERADA = 'FUNCIONALIDADE_NAO_LIBERADA',
 }
 
 export const STATUS_POR_CODIGO: Record<CodigoErro, number> = {
@@ -58,6 +59,7 @@ export const STATUS_POR_CODIGO: Record<CodigoErro, number> = {
   [CodigoErro.PDF_INVALIDO]: 422,
   [CodigoErro.PDF_MUITO_GRANDE]: 413,
   [CodigoErro.PERIODO_INVALIDO]: 400,
+  [CodigoErro.FUNCIONALIDADE_NAO_LIBERADA]: 403,
 };
 
 export const MENSAGEM_POR_CODIGO: Record<CodigoErro, string> = {
@@ -92,4 +94,5 @@ export const MENSAGEM_POR_CODIGO: Record<CodigoErro, string> = {
   [CodigoErro.PDF_INVALIDO]: 'Não foi possível ler o PDF. Envie um PDF sem senha.',
   [CodigoErro.PDF_MUITO_GRANDE]: 'O PDF é maior que o tamanho permitido.',
   [CodigoErro.PERIODO_INVALIDO]: 'Período inválido.',
+  [CodigoErro.FUNCIONALIDADE_NAO_LIBERADA]: 'Esta função não está liberada para a sua conta.',
 };

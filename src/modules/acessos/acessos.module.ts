@@ -7,20 +7,22 @@ import { AcessoFilial } from './models/acesso-filial.model';
 import { AcessosPanfletosService } from './services/acessos-panfletos.service';
 import { AcessosQuery } from './services/acessos.query';
 import { RegistroAcessosService } from './services/registro-acessos.service';
+import { RegistroCliquesLojaAppService } from './services/registro-cliques-loja-app.service';
 import { RegistroCliquesWhatsappService } from './services/registro-cliques-whatsapp.service';
 import { ResumoAcessosService } from './services/resumo-acessos.service';
 
-/** Painel de acessos (RN50–RN58) e cliques no WhatsApp (RN64–RN66): contagem na página pública e indicadores no painel. */
+/** Painel de acessos (RN50–RN58) e cliques no WhatsApp (RN64–RN66) e nas lojas de aplicativos (RN70, RN71): contagem na página pública e indicadores no painel. */
 @Module({
   imports: [SequelizeModule.forFeature([AcessoFilial]), FiliaisModule],
   controllers: [AcessosController, AcessosPanfletosController],
   providers: [
     RegistroAcessosService,
     RegistroCliquesWhatsappService,
+    RegistroCliquesLojaAppService,
     AcessosQuery,
     ResumoAcessosService,
     AcessosPanfletosService,
   ],
-  exports: [RegistroAcessosService, RegistroCliquesWhatsappService],
+  exports: [RegistroAcessosService, RegistroCliquesWhatsappService, RegistroCliquesLojaAppService],
 })
 export class AcessosModule {}

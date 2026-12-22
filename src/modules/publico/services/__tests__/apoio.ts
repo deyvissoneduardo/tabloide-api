@@ -30,6 +30,7 @@ export function umaFilialPublica() {
       logoPath: null,
       configuracaoPagina: {},
       status: StatusLojista.ATIVO,
+      funcionalidades: {},
     },
   };
   const builder = {
@@ -44,6 +45,11 @@ export function umaFilialPublica() {
     comWhatsapp(whatsapp: string | null, whatsappMensagem: string | null = null) {
       filial.whatsapp = whatsapp;
       filial.whatsappMensagem = whatsappMensagem;
+      return builder;
+    },
+    comLojasApp(funcionalidades: unknown, lojasApp: object) {
+      filial.lojista.funcionalidades = funcionalidades;
+      filial.lojista.configuracaoPagina = { lojasApp };
       return builder;
     },
     comSePanfleto(valor = true) {
@@ -79,5 +85,6 @@ export const umaPaginaPronta = (dados: Partial<PaginaPublicaPronta> = {}): Pagin
   tenantId: 't1',
   filialId: 'f1',
   temWhatsapp: false,
+  lojasApp: { android: false, ios: false },
   ...dados,
 });
