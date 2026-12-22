@@ -3,6 +3,8 @@ import { montarResumo, taxaDeClique, type EntradaResumo } from '../domain/montar
 
 const d = (s: string) => s as DataISO;
 
+const SEM_CLIQUES = { android: 0, ios: 0 };
+
 const entrada = (parcial: Partial<EntradaResumo> = {}): EntradaResumo => ({
   intervalo: { inicio: d('2026-11-01'), fim: d('2026-11-05') },
   filiais: [],
@@ -11,6 +13,7 @@ const entrada = (parcial: Partial<EntradaResumo> = {}): EntradaResumo => ({
   porHora: [],
   porDiaSemana: [],
   iniciosPanfleto: [],
+  lojasLiberadas: { android: false, ios: false },
   ...parcial,
 });
 
@@ -22,8 +25,8 @@ describe('Funcionalidade: montar o resumo de acessos (RN54, RN57, RN65, RN66)', 
       const r = montarResumo(
         entrada({
           porData: [
-            { data: d('2026-11-01'), total: 3, cliques: 1 },
-            { data: d('2026-11-04'), total: 5, cliques: 0 },
+            { data: d('2026-11-01'), total: 3, cliques: 1, cliquesLojasApp: SEM_CLIQUES },
+            { data: d('2026-11-04'), total: 5, cliques: 0, cliquesLojasApp: SEM_CLIQUES },
           ],
         }),
       );
@@ -90,8 +93,8 @@ describe('Funcionalidade: montar o resumo de acessos (RN54, RN57, RN65, RN66)', 
       const r = montarResumo(
         entrada({
           porData: [
-            { data: d('2026-11-01'), total: 60, cliques: 2 },
-            { data: d('2026-11-03'), total: 40, cliques: 3 },
+            { data: d('2026-11-01'), total: 60, cliques: 2, cliquesLojasApp: SEM_CLIQUES },
+            { data: d('2026-11-03'), total: 40, cliques: 3, cliquesLojasApp: SEM_CLIQUES },
           ],
         }),
       );
@@ -106,7 +109,9 @@ describe('Funcionalidade: montar o resumo de acessos (RN54, RN57, RN65, RN66)', 
     });
 
     it('Dado só cliques (0 acessos), então taxa null e cliques contados', () => {
-      const r = montarResumo(entrada({ porData: [{ data: d('2026-11-02'), total: 0, cliques: 2 }] }));
+      const r = montarResumo(
+        entrada({ porData: [{ data: d('2026-11-02'), total: 0, cliques: 2, cliquesLojasApp: SEM_CLIQUES }] }),
+      );
       expect(r.cliquesWhatsapp).toBe(2);
       expect(r.taxaCliqueWhatsapp).toBeNull();
     });
@@ -121,21 +126,29 @@ describe('Funcionalidade: montar o resumo de acessos (RN54, RN57, RN65, RN66)', 
     );
 
     it('E o pico continua só de acessos: cliques não mudam a disponibilidade', () => {
-      const r = montarResumo(entrada({ porData: [{ data: d('2026-11-01'), total: 99, cliques: 50 }] }));
+      const r = montarResumo(
+        entrada({
+          porData: [{ data: d('2026-11-01'), total: 99, cliques: 50, cliquesLojasApp: SEM_CLIQUES }],
+        }),
+      );
       expect(r.pico.disponivel).toBe(false);
     });
   });
 
   describe('Esquema do Cenário: horário de pico só com volume mínimo', () => {
     it('Dado 99 acessos, então indisponível e vetores null', () => {
-      const r = montarResumo(entrada({ porData: [{ data: d('2026-11-01'), total: 99, cliques: 0 }] }));
+      const r = montarResumo(
+        entrada({
+          porData: [{ data: d('2026-11-01'), total: 99, cliques: 0, cliquesLojasApp: SEM_CLIQUES }],
+        }),
+      );
       expect(r.pico).toEqual({ disponivel: false, minimo: 100, porHora: null, porDiaSemana: null });
     });
 
     it('Dado 100 acessos, então 24 horas e 7 dias, com ISODOW 1 (segunda) no índice 0', () => {
       const r = montarResumo(
         entrada({
-          porData: [{ data: d('2026-11-01'), total: 100, cliques: 0 }],
+          porData: [{ data: d('2026-11-01'), total: 100, cliques: 0, cliquesLojasApp: SEM_CLIQUES }],
           porHora: [
             { hora: 0, total: 1 },
             { hora: 23, total: 99 },
@@ -161,5 +174,28 @@ describe('Funcionalidade: montar o resumo de acessos (RN54, RN57, RN65, RN66)', 
       expect(r.iniciosPanfleto).toEqual(inicios);
       expect(r.intervalo).toEqual({ inicio: '2026-11-01', fim: '2026-11-05' });
     });
+  });
+
+  describe('Cenário: cliques nas lojas de aplicativos (RN71)', () => {
+    const porData = [
+      { data: d('2026-11-01'), total: 1, cliques: 0, cliquesLojasApp: { android: 2, ios: 1 } },
+      { data: d('2026-11-04'), total: 0, cliques: 0, cliquesLojasApp: { android: 3, ios: 0 } },
+    ];
+
+    it.each([
+      [
+        { android: true, ios: true },
+        { android: 5, ios: 1 },
+      ],
+      [{ android: true, ios: false }, { android: 5 }],
+      [{ android: false, ios: false }, {}],
+    ])('Dado liberadas %j, então %j', (lojasLiberadas, esperado) =>
+      expect(montarResumo(entrada({ porData, lojasLiberadas })).cliquesLojasApp).toEqual(esperado),
+    );
+
+    it('E loja liberada sem cliques vem com 0', () =>
+      expect(
+        montarResumo(entrada({ lojasLiberadas: { android: false, ios: true } })).cliquesLojasApp,
+      ).toEqual({ ios: 0 }));
   });
 });

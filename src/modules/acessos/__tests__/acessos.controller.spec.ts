@@ -29,6 +29,7 @@ describe('Funcionalidade: rotas do painel de acessos', () => {
       total: 40,
       cliquesWhatsapp: 2,
       taxaCliqueWhatsapp: 5,
+      cliquesLojasApp: { android: 42 },
       porFilial: [{ filialId: FILIAL, nome: 'Centro', excluida: false, total: 40, cliquesWhatsapp: 2 }],
       porDia: [{ data: '2026-11-09', total: 40, cliquesWhatsapp: 2 }],
       iniciosPanfleto: [],
@@ -55,6 +56,7 @@ describe('Funcionalidade: rotas do painel de acessos', () => {
         total: 40,
         cliquesWhatsapp: 2,
         taxaCliqueWhatsapp: 5,
+        cliquesLojasApp: { android: 42 },
         porFilial: [{ filialId: FILIAL, nome: 'Centro', excluida: false, total: 40, cliquesWhatsapp: 2 }],
         porDia: [{ data: '2026-11-09', total: 40, cliquesWhatsapp: 2 }],
       });

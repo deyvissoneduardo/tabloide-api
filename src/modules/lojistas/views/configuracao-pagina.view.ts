@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import type { ConfiguracaoPaginaGuardada } from '../domain/configuracao-pagina';
+import type { LojasLiberadas } from '../domain/funcionalidades';
 
 const COR = { type: String, nullable: true, description: '#RRGGBB; null = padrão (RN48)' } as const;
 
@@ -39,21 +40,40 @@ export class CoresPaginaView {
   @ApiProperty(COR) categoria!: string | null;
 }
 
-/** Aparência da página pública (RN46–RN48), por lojista. Sem paths de storage nem tenant. */
+export class LojaAppView {
+  /** RN67: false = o painel não mostra o campo. */
+  liberado!: boolean;
+  /** Sempre null sem a liberação, mesmo com link guardado. */
+  @ApiProperty({ type: String, nullable: true })
+  url!: string | null;
+}
+
+export class LojasAppView {
+  android!: LojaAppView;
+  ios!: LojaAppView;
+}
+
+/** Aparência da página pública (RN46–RN48, RN68), por lojista. Sem paths de storage nem tenant. */
 export class ConfiguracaoPaginaView {
   banner!: BannerPaginaView;
   exibirNomeCategoria!: boolean;
   cores!: CoresPaginaView;
+  lojasApp!: LojasAppView;
 }
 
 type UrlPublica = (caminho: string) => string;
 
 export function configuracaoPaginaView(
   config: ConfiguracaoPaginaGuardada,
+  liberadas: LojasLiberadas,
   url: UrlPublica,
 ): ConfiguracaoPaginaView {
   const { banner } = config;
   const campanha = banner.campanha;
+  const loja = (nome: keyof LojasLiberadas): LojaAppView => ({
+    liberado: liberadas[nome],
+    url: liberadas[nome] ? config.lojasApp[nome] : null,
+  });
   return {
     banner: {
       exibir: banner.exibir,
@@ -68,5 +88,6 @@ export function configuracaoPaginaView(
     },
     exibirNomeCategoria: config.exibirNomeCategoria,
     cores: { ...config.cores },
+    lojasApp: { android: loja('android'), ios: loja('ios') },
   };
 }

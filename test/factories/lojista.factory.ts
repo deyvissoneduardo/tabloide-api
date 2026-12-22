@@ -99,3 +99,12 @@ export function definirConfiguracaoPagina(sequelize: Sequelize, lojistaId: strin
     },
   );
 }
+
+/** RN67: libera ou retira por SQL, como o administrador faz (|| preserva as outras chaves). */
+export function definirFuncionalidades(sequelize: Sequelize, lojistaId: string, funcionalidades: object) {
+  return sequelize.query(
+    `UPDATE lojista_ativacoes SET funcionalidades = funcionalidades || CAST(:json AS jsonb)
+     WHERE lojista_id = :lojistaId`,
+    { replacements: { json: JSON.stringify(funcionalidades), lojistaId } },
+  );
+}

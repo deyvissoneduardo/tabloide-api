@@ -67,8 +67,9 @@ export class PublicoService {
     ]);
 
     // RN44 + T2: com o panfleto em exibição, a estrutura vai vazia; sem a chave, o panfleto nem é buscado
+    const pagina = montarPagina({ filial, panfleto, produtos: panfleto ? [] : produtos });
     const json = paginaPublicaView(
-      montarPagina({ filial, panfleto, produtos: panfleto ? [] : produtos }),
+      pagina,
       filial.sePanfleto,
       (caminho) => this.midia.urlPublica(caminho) as string,
       hoje,
@@ -85,6 +86,7 @@ export class PublicoService {
       tenantId: filial.tenantId,
       filialId: filial.id,
       temWhatsapp: Boolean(filial.whatsapp),
+      lojasApp: { android: 'android' in pagina.lojasApp, ios: 'ios' in pagina.lojasApp },
     };
     const ttl = Math.max(1, Math.min(this.cache.ttlMaxSeg, segundosAteMeiaNoite(filial.fusoHorario, agora)));
     this.cache.gravar(codigo, pronta, ttl, geracao, agora);

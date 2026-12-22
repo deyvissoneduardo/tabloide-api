@@ -11,16 +11,19 @@ const PADRAO: ConfiguracaoPaginaGuardada = {
   banner: { exibir: false, nome: null, logoPath: null, campanha: null },
   exibirNomeCategoria: true,
   cores: Object.fromEntries(CHAVES_COR.map((c) => [c, null])) as ConfiguracaoPaginaGuardada['cores'],
+  lojasApp: { android: null, ios: null },
 };
 
 const com = (parcial: {
   banner?: Partial<ConfiguracaoPaginaGuardada['banner']>;
   exibirNomeCategoria?: boolean;
   cores?: Partial<ConfiguracaoPaginaGuardada['cores']>;
+  lojasApp?: Partial<ConfiguracaoPaginaGuardada['lojasApp']>;
 }): ConfiguracaoPaginaGuardada => ({
   banner: { ...PADRAO.banner, ...parcial.banner },
   exibirNomeCategoria: parcial.exibirNomeCategoria ?? PADRAO.exibirNomeCategoria,
   cores: { ...PADRAO.cores, ...parcial.cores },
+  lojasApp: { ...PADRAO.lojasApp, ...parcial.lojasApp },
 });
 
 describe('Funcionalidade: Configuração da página do lojista (RN46, RN47, RN48)', () => {
@@ -251,6 +254,26 @@ describe('Funcionalidade: Configuração da página do lojista (RN46, RN47, RN48
         expect(comLogo.banner.logoPath).toBe('t/logo/l.webp');
         expect(aplicarEdicao(comLogo, { banner: { logoPath: null } }).banner.logoPath).toBeNull();
       });
+    });
+  });
+
+  describe('Cenário: links das lojas de aplicativos (RN68)', () => {
+    const android = 'https://play.google.com/store/apps/details?id=br.com.loja';
+    const ios = 'https://apps.apple.com/br/app/loja/id1';
+
+    it('Então o link válido é mantido e o fora do formato vira null', () => {
+      expect(normalizarConfiguracao({ lojasApp: { android, ios: android } }).lojasApp).toEqual({
+        android,
+        ios: null,
+      });
+      expect(normalizarConfiguracao({ lojasApp: 'x' }).lojasApp).toEqual({ android: null, ios: null });
+    });
+
+    it('E na edição ausente mantém, null remove e texto troca', () => {
+      const atual = com({ lojasApp: { android, ios } });
+      expect(aplicarEdicao(atual, { cores: { texto: '#112233' } }).lojasApp).toEqual({ android, ios });
+      expect(aplicarEdicao(atual, { lojasApp: { ios: null } }).lojasApp).toEqual({ android, ios: null });
+      expect(aplicarEdicao(PADRAO, { lojasApp: { android } }).lojasApp).toEqual({ android, ios: null });
     });
   });
 });

@@ -115,4 +115,25 @@ describe('Funcionalidade: ConfiguracaoPaginaController (RN46, RN47, RN48)', () =
       expect(configuracao[metodo]).toHaveBeenCalledWith('T1');
     });
   });
+
+  describe('Cenário: PATCH dos links das lojas de aplicativos (RN68)', () => {
+    const android = 'https://play.google.com/store/apps/details?id=br.com.loja';
+
+    it('Então apara o link, sem normalizar, e aceita null', async () => {
+      await patch({ lojasApp: { android: `  ${android}  `, ios: null } }).expect(200);
+      expect(configuracao.editar).toHaveBeenCalledWith('T1', { lojasApp: { android, ios: null } });
+    });
+
+    it.each([
+      ['link da loja trocada', { ios: android }, 'lojasApp.ios'],
+      ['texto vazio', { android: '' }, 'lojasApp.android'],
+      ['número', { android: 1 }, 'lojasApp.android'],
+      ['mais de 500 caracteres', { android: android + 'a'.repeat(500) }, 'lojasApp.android'],
+    ])('Dado %s, então 400 no campo', async (_rotulo, lojasApp, campo) =>
+      expect(await camposDoErro({ lojasApp })).toEqual([campo]),
+    );
+
+    it('E lojasApp null é recusado', async () =>
+      expect(await camposDoErro({ lojasApp: null })).toEqual(['lojasApp']));
+  });
 });

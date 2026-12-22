@@ -1,7 +1,7 @@
 import { StatusLojista } from '../../../src/modules/lojistas/models/status-lojista';
 import { criarAcessos } from '../../factories/acesso-filial.factory';
 import { criarFilial } from '../../factories/filial.factory';
-import { umLojista, type LojistaCriado } from '../../factories/lojista.factory';
+import { definirFuncionalidades, umLojista, type LojistaCriado } from '../../factories/lojista.factory';
 import { AGORA_FIXO, criarApp, relogio, type AppDeTeste } from '../../helpers/app-de-teste';
 import { encerrarBanco, iniciarBanco, type BancoDeTeste } from '../../helpers/banco-de-teste';
 import { descreverVazamentoEntreTenants } from '../../helpers/vazamento';
@@ -63,6 +63,23 @@ describe('Funcionalidade: isolamento dos acessos entre lojistas (RNF04)', () => 
       expect(r.body.porFilial).toEqual([
         { filialId: filialB.id, nome: 'Só de B', excluida: false, total: 3, cliquesWhatsapp: 0 },
       ]);
+    });
+  });
+
+  describe('Cenário: cliques nas lojas de aplicativos de A nunca entram no resumo de B (RN70, RNF04)', () => {
+    it('Então B só vê os próprios cliques e só as lojas liberadas para ele', async () => {
+      const filialA = await criarFilial(app, a.token, { nome: 'Lojas de A' });
+      const filialB = await criarFilial(app, b.token, { nome: 'Lojas de B' });
+      await definirFuncionalidades(banco.sequelize, a.id, { lojaAndroid: true, lojaIos: true });
+      await definirFuncionalidades(banco.sequelize, b.id, { lojaAndroid: true });
+      await criarAcessos(banco.sequelize, { tenantId: a.id, filialId: filialA.id }, [
+        { data: '2026-10-18', hora: 11, quantidade: 0, cliquesLojaAndroid: 40, cliquesLojaIos: 30 },
+      ]);
+      await criarAcessos(banco.sequelize, { tenantId: b.id, filialId: filialB.id }, [
+        { data: '2026-10-18', hora: 11, quantidade: 0, cliquesLojaAndroid: 2 },
+      ]);
+      expect((await resumo(b.token).expect(200)).body.cliquesLojasApp).toEqual({ android: 2 });
+      expect((await resumo(a.token).expect(200)).body.cliquesLojasApp).toEqual({ android: 40, ios: 30 });
     });
   });
 

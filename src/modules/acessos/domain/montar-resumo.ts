@@ -1,4 +1,6 @@
 import { diasEntre, somarDias, type DataISO } from '../../../common/utils/date-only';
+import type { LojasLiberadas } from '../../lojistas/domain/funcionalidades';
+import { LOJAS_APP, type LojaApp } from '../../lojistas/domain/lojas-app';
 import { MINIMO_ACESSOS_PICO, type Intervalo } from './periodo-relatorio';
 
 export interface FilialDoResumo {
@@ -12,12 +14,19 @@ export interface EntradaResumo {
   filiais: FilialDoResumo[];
   /** Ignora o filtro de filial: é o ranking (RN54). Acessos (RN50) e cliques no WhatsApp (RN64). */
   totaisPorFilial: ReadonlyMap<string, { acessos: number; cliques: number }>;
-  /** `cliques`: cliques no WhatsApp da data (RN65). */
-  porData: ReadonlyArray<{ data: DataISO; total: number; cliques: number }>;
+  /** `cliques`: cliques no WhatsApp da data (RN65); `cliquesLojasApp`: nas lojas (RN71). */
+  porData: ReadonlyArray<{
+    data: DataISO;
+    total: number;
+    cliques: number;
+    cliquesLojasApp: Record<LojaApp, number>;
+  }>;
   porHora: ReadonlyArray<{ hora: number; total: number }>;
   /** ISODOW: 1 = segunda … 7 = domingo. */
   porDiaSemana: ReadonlyArray<{ diaSemana: number; total: number }>;
   iniciosPanfleto: Array<{ data: DataISO; filialId: string }>;
+  /** RN67 */
+  lojasLiberadas: LojasLiberadas;
 }
 
 export interface ResumoAcessos {
@@ -27,6 +36,8 @@ export interface ResumoAcessos {
   cliquesWhatsapp: number;
   /** RN65: % com 1 casa (cliques ÷ acessos); null sem acessos. Pode passar de 100. */
   taxaCliqueWhatsapp: number | null;
+  /** RN71: só as lojas liberadas (0 sem cliques); respeita o filtro de filial. */
+  cliquesLojasApp: Partial<Record<LojaApp, number>>;
   porFilial: Array<{
     filialId: string;
     nome: string;
@@ -57,6 +68,13 @@ export function montarResumo(e: EntradaResumo): ResumoAcessos {
   const total = porDia.reduce((soma, d) => soma + d.total, 0);
   const cliquesWhatsapp = porDia.reduce((soma, d) => soma + d.cliquesWhatsapp, 0);
 
+  const cliquesLojasApp = Object.fromEntries(
+    LOJAS_APP.filter((loja) => e.lojasLiberadas[loja]).map((loja) => [
+      loja,
+      e.porData.reduce((soma, d) => soma + d.cliquesLojasApp[loja], 0),
+    ]),
+  ) as Partial<Record<LojaApp, number>>;
+
   // RN57/RN66: excluída só aparece se teve acesso ou clique no período
   const porFilial = e.filiais
     .map((f) => {
@@ -83,6 +101,7 @@ export function montarResumo(e: EntradaResumo): ResumoAcessos {
     total,
     cliquesWhatsapp,
     taxaCliqueWhatsapp: taxaDeClique(cliquesWhatsapp, total),
+    cliquesLojasApp,
     porFilial,
     porDia,
     iniciosPanfleto: e.iniciosPanfleto,

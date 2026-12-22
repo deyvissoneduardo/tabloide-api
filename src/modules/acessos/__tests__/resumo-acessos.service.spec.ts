@@ -19,6 +19,7 @@ describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57)', () =
     totaisPorFilial: jest.fn(),
     agregados: jest.fn(),
     iniciosPanfleto: jest.fn(),
+    funcionalidadesDoLojista: jest.fn(),
   };
   // 00:30 em Brasília: São Paulo já está em 10/11, Manaus ainda em 09/11
   let agora = new Date('2026-11-10T03:30:00Z');
@@ -35,6 +36,7 @@ describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57)', () =
     query.totaisPorFilial.mockResolvedValue(new Map([['sp', { acessos: 5, cliques: 0 }]]));
     query.agregados.mockResolvedValue({ porData: [], porHora: [], porDiaSemana: [] });
     query.iniciosPanfleto.mockResolvedValue([]);
+    query.funcionalidadesDoLojista.mockResolvedValue({});
   });
 
   const erro = async (p: Promise<unknown>) => {
@@ -84,7 +86,7 @@ describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57)', () =
         ]),
       );
       query.agregados.mockResolvedValue({
-        porData: [{ data: '2026-11-09', total: 20, cliques: 1 }],
+        porData: [{ data: '2026-11-09', total: 20, cliques: 1, cliquesLojasApp: { android: 4, ios: 3 } }],
         porHora: [],
         porDiaSemana: [],
       });
@@ -165,6 +167,19 @@ describe('Funcionalidade: resumo de acessos do lojista (RN53, RN54, RN57)', () =
         motivo: 'COMBINACAO',
       });
       expect(query.filiaisDoLojista).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Cenário: cliques nas lojas de aplicativos (RN71)', () => {
+    it('Então só a loja liberada para o tenant aparece', async () => {
+      query.funcionalidadesDoLojista.mockResolvedValue({ lojaAndroid: true });
+      query.agregados.mockResolvedValue({
+        porData: [{ data: '2026-11-09', total: 0, cliques: 0, cliquesLojasApp: { android: 4, ios: 3 } }],
+        porHora: [],
+        porDiaSemana: [],
+      });
+      expect((await service.resumo('t1', { periodo: 7 })).cliquesLojasApp).toEqual({ android: 4 });
+      expect(query.funcionalidadesDoLojista).toHaveBeenCalledWith('t1');
     });
   });
 });

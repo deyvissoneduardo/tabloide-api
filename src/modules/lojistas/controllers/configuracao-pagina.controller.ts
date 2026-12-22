@@ -24,14 +24,20 @@ export class ConfiguracaoPaginaController {
   constructor(private readonly configuracao: ConfiguracaoPaginaService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Aparência da página: banner, nome da categoria e cores (null = padrão)' })
+  @ApiOperation({
+    summary: 'Aparência da página: banner, nome da categoria, cores e lojas de aplicativos (null = padrão)',
+  })
   obter(@TenantId() tenantId: string): Promise<ConfiguracaoPaginaView> {
     return this.configuracao.obter(tenantId);
   }
 
   @Patch()
   @ApiOperation({ summary: 'Edita a aparência da página (campos ausentes ficam como estão)' })
-  @ApiRespostasDeErro(CodigoErro.VALIDACAO_INVALIDA, CodigoErro.LOJISTA_DESATIVADO)
+  @ApiRespostasDeErro(
+    CodigoErro.VALIDACAO_INVALIDA,
+    CodigoErro.LOJISTA_DESATIVADO,
+    CodigoErro.FUNCIONALIDADE_NAO_LIBERADA,
+  )
   editar(
     @TenantId() tenantId: string,
     @Body() dto: EditarConfiguracaoPaginaDto,

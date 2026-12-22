@@ -1,6 +1,6 @@
 import { StatusLojista } from '../../src/modules/lojistas/models/status-lojista';
 import { criarFilial, type FilialCriada } from '../factories/filial.factory';
-import { umLojista, type LojistaCriado } from '../factories/lojista.factory';
+import { definirFuncionalidades, umLojista, type LojistaCriado } from '../factories/lojista.factory';
 import { criarApp, ipNovo, type AppDeTeste } from '../helpers/app-de-teste';
 import { encerrarBanco, iniciarBanco, type BancoDeTeste } from '../helpers/banco-de-teste';
 import { imagens } from '../helpers/imagens';
@@ -80,6 +80,30 @@ describe('Funcionalidade: Isolamento da aparência da página entre lojistas (RN
       const publicaDepois = await publicaDeA();
       expect(publicaDepois.headers.etag).toBe(publicaAntes.headers.etag);
       expect(publicaDepois.body.aparencia).toEqual(publicaAntes.body.aparencia);
+    });
+  });
+
+  describe('Cenário: A e B liberados, cada um com o próprio link de loja (RN67, RN68)', () => {
+    it('Então o link e a liberação de B não aparecem nem mudam nada em A', async () => {
+      const link = (id: string) => `https://play.google.com/store/apps/details?id=${id}`;
+      await definirFuncionalidades(banco.sequelize, a.id, { lojaAndroid: true });
+      await definirFuncionalidades(banco.sequelize, b.id, { lojaAndroid: true, lojaIos: true });
+      const gravar = (lojista: LojistaCriado, id: string) =>
+        app
+          .http()
+          .patch(ROTA)
+          .set(como(lojista))
+          .send({ lojasApp: { android: link(id) } })
+          .expect(200);
+      await gravar(a, 'de.a');
+      const doB = await gravar(b, 'de.b');
+
+      expect(doB.body.lojasApp.android.url).toBe(link('de.b'));
+      expect((await painelDeA()).lojasApp).toEqual({
+        android: { liberado: true, url: link('de.a') },
+        ios: { liberado: false, url: null },
+      });
+      expect((await publicaDeA()).body.lojista.lojasApp).toEqual({ android: link('de.a') });
     });
   });
 

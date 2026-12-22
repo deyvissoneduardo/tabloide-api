@@ -299,6 +299,8 @@ describe('Funcionalidade: Migrations', () => {
       );
       // RN51: nenhum dado pessoal
       expect((colunas as Array<{ column_name: string }>).map((c) => c.column_name)).toEqual([
+        'cliques_loja_android',
+        'cliques_loja_ios',
         'cliques_whatsapp',
         'data',
         'filial_id',
@@ -370,14 +372,15 @@ describe('Funcionalidade: Migrations', () => {
         `SELECT 1 FROM information_schema.columns WHERE table_name = 'lojistas' AND column_name = 'termos_versao'`,
       );
       expect(coluna).toEqual([]);
-      // as 2 de LGPD e as 2 de WhatsApp (RN62–RN66), posteriores
-      await expect(banco.migrador.up()).resolves.toHaveLength(4);
+      // as 2 de LGPD e, posteriores, as 2 de WhatsApp (RN62–RN66) e a das lojas de aplicativos (RN70)
+      await expect(banco.migrador.up()).resolves.toHaveLength(5);
     });
   });
 
-  describe('Funcionalidade: WhatsApp por filial e cliques (RN62–RN66)', () => {
+  describe('Funcionalidade: WhatsApp por filial e cliques, inclusive nas lojas de aplicativos (RN62–RN66, RN70)', () => {
     const MIGRATION_FILIAIS = '20261208000000-adicionar-whatsapp-filiais.js';
     const MIGRATION_CLIQUES = '20261208000100-adicionar-cliques-whatsapp-acessos-filial.js';
+    const MIGRATION_LOJAS_APP = '20261222000000-adicionar-cliques-lojas-app-acessos-filial.js';
 
     const colunas = async (tabela: string, nomes: string[]) => {
       const [linhas] = await sql(
@@ -477,6 +480,7 @@ describe('Funcionalidade: Migrations', () => {
         await expect(banco.migrador.up()).resolves.toEqual([
           expect.objectContaining({ name: MIGRATION_FILIAIS }),
           expect.objectContaining({ name: MIGRATION_CLIQUES }),
+          expect.objectContaining({ name: MIGRATION_LOJAS_APP }),
         ]);
         expect(await colunas('filiais', ['whatsapp', 'whatsapp_mensagem'])).toHaveLength(2);
       });
@@ -497,8 +501,13 @@ describe('Funcionalidade: Migrations', () => {
         expect((await checks('acessos_filial')).filter((c) => !c.def.includes('hora'))).toEqual([
           {
             conname: 'acessos_filial_algum_evento',
-            def: 'CHECK (((quantidade > 0) OR (cliques_whatsapp > 0)))',
+            def: 'CHECK (((quantidade > 0) OR (cliques_whatsapp > 0) OR (cliques_loja_android > 0) OR (cliques_loja_ios > 0)))',
           },
+          {
+            conname: 'acessos_filial_cliques_loja_android_check',
+            def: 'CHECK ((cliques_loja_android >= 0))',
+          },
+          { conname: 'acessos_filial_cliques_loja_ios_check', def: 'CHECK ((cliques_loja_ios >= 0))' },
           { conname: 'acessos_filial_cliques_whatsapp_check', def: 'CHECK ((cliques_whatsapp >= 0))' },
           { conname: 'acessos_filial_quantidade_check', def: 'CHECK ((quantidade >= 0))' },
         ]);
@@ -544,8 +553,75 @@ describe('Funcionalidade: Migrations', () => {
         expect((await checks('acessos_filial')).map((c) => c.def)).toContain('CHECK ((quantidade > 0))');
         await expect(banco.migrador.up()).resolves.toEqual([
           expect.objectContaining({ name: MIGRATION_CLIQUES }),
+          expect.objectContaining({ name: MIGRATION_LOJAS_APP }),
         ]);
         expect(await colunas('acessos_filial', ['cliques_whatsapp'])).toHaveLength(1);
+      });
+    });
+
+    describe('Cenário: cliques nas lojas de aplicativos em acessos_filial (RN70)', () => {
+      const COLUNAS = ['cliques_loja_android', 'cliques_loja_ios'];
+      const inserirCliquesDeLoja = (
+        f: { tenantId: string; filialId: string },
+        hora: number,
+        android: number,
+        ios: number,
+      ) =>
+        sql(
+          `INSERT INTO acessos_filial
+             (tenant_id, filial_id, data, hora, quantidade, cliques_loja_android, cliques_loja_ios)
+           VALUES (:tenantId, :filialId, '2026-12-22', :hora, 0, :android, :ios)`,
+          { ...f, hora, android, ios },
+        );
+
+      it('Então as colunas são integer NOT NULL DEFAULT 0', async () => {
+        expect(await colunas('acessos_filial', COLUNAS)).toEqual(
+          COLUNAS.map((column_name) => ({
+            column_name,
+            data_type: 'integer',
+            character_maximum_length: null,
+            is_nullable: 'NO',
+            column_default: '0',
+          })),
+        );
+      });
+
+      it('E aceita linha só de clique de loja, mas recusa linha sem evento e valores negativos', async () => {
+        const f = await semear();
+        await expect(inserirCliquesDeLoja(f, 9, 1, 0)).resolves.toBeDefined();
+        await expect(inserirCliquesDeLoja(f, 10, 0, 1)).resolves.toBeDefined();
+        await expect(inserirCliquesDeLoja(f, 11, 0, 0)).rejects.toMatchObject({
+          parent: { code: '23514', constraint: 'acessos_filial_algum_evento' },
+        });
+        await expect(inserirCliquesDeLoja(f, 12, -1, 1)).rejects.toMatchObject({
+          parent: { code: '23514', constraint: 'acessos_filial_cliques_loja_android_check' },
+        });
+        await expect(inserirCliquesDeLoja(f, 13, 1, -1)).rejects.toMatchObject({
+          parent: { code: '23514', constraint: 'acessos_filial_cliques_loja_ios_check' },
+        });
+      });
+
+      it('E o down apaga só as linhas só de clique de loja, volta o CHECK anterior, e o up de novo funciona', async () => {
+        const f = await semear();
+        await inserirContagem(f, 9, 3, 0);
+        await inserirContagem(f, 10, 0, 2);
+        await inserirCliquesDeLoja(f, 11, 1, 1);
+        await banco.migrador.down({ to: MIGRATION_LOJAS_APP });
+        const [linhas] = await sql(
+          'SELECT hora, quantidade, cliques_whatsapp FROM acessos_filial ORDER BY hora',
+        );
+        expect(linhas).toEqual([
+          { hora: 9, quantidade: 3, cliques_whatsapp: 0 },
+          { hora: 10, quantidade: 0, cliques_whatsapp: 2 },
+        ]);
+        expect(await colunas('acessos_filial', COLUNAS)).toEqual([]);
+        expect((await checks('acessos_filial')).map((c) => c.def)).toContain(
+          'CHECK (((quantidade > 0) OR (cliques_whatsapp > 0)))',
+        );
+        await expect(banco.migrador.up()).resolves.toEqual([
+          expect.objectContaining({ name: MIGRATION_LOJAS_APP }),
+        ]);
+        expect(await colunas('acessos_filial', COLUNAS)).toHaveLength(2);
       });
     });
   });

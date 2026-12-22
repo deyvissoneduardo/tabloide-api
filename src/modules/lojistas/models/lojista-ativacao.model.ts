@@ -5,7 +5,8 @@ import { StatusLojista } from './status-lojista';
 export interface AtributosLojistaAtivacao {
   lojistaId: string;
   status: StatusLojista;
-  funcionalidades: Record<string, boolean>;
+  /** jsonb editado à mão pelo administrador; lido sempre por normalizarFuncionalidades (RN67). */
+  funcionalidades: unknown;
   observacao: string | null;
   atualizadoEm: Date;
 }
@@ -24,7 +25,7 @@ export class LojistaAtivacao extends Model<AtributosLojistaAtivacao, AtributosCr
   declare status: StatusLojista;
 
   @Column(DataType.JSONB)
-  declare funcionalidades: Record<string, boolean>;
+  declare funcionalidades: unknown;
 
   @Column(DataType.TEXT)
   declare observacao: string | null;

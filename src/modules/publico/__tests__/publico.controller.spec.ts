@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { criarAppDeController } from '../../../../test/helpers/app-de-controller';
 import { RegistroAcessosService } from '../../acessos/services/registro-acessos.service';
 import { AppConfig } from '../../../config/app.config';
+import { RegistroCliquesLojaAppService } from '../../acessos/services/registro-cliques-loja-app.service';
 import { RegistroCliquesWhatsappService } from '../../acessos/services/registro-cliques-whatsapp.service';
 import { PublicoController } from '../controllers/publico.controller';
 import { paginaNaoEncontrada, PublicoService } from '../services/publico.service';
@@ -11,6 +12,7 @@ describe('Funcionalidade: Respostas HTTP da página pública', () => {
   const publico = { obterPagina: jest.fn() };
   const registroAcessos = { registrar: jest.fn() };
   const registroCliques = { registrar: jest.fn() };
+  const registroCliquesLojaApp = { registrar: jest.fn() };
   let app: INestApplication;
   let http: Awaited<ReturnType<typeof criarAppDeController>>['http'];
 
@@ -21,6 +23,7 @@ describe('Funcionalidade: Respostas HTTP da página pública', () => {
         { provide: PublicoService, useValue: publico },
         { provide: RegistroAcessosService, useValue: registroAcessos },
         { provide: RegistroCliquesWhatsappService, useValue: registroCliques },
+        { provide: RegistroCliquesLojaAppService, useValue: registroCliquesLojaApp },
         { provide: AppConfig, useValue: { publicBaseUrl: 'https://tabloide.app' } },
       ],
     }));
@@ -35,6 +38,7 @@ describe('Funcionalidade: Respostas HTTP da página pública', () => {
       filialId: 'f1',
       fuso: 'America/Sao_Paulo',
       temWhatsapp: true,
+      lojasApp: { android: true, ios: false },
     });
     registroAcessos.registrar.mockResolvedValue(undefined);
     registroCliques.registrar.mockResolvedValue(undefined);
@@ -240,6 +244,51 @@ describe('Funcionalidade: Respostas HTTP da página pública', () => {
         .set('User-Agent', NAVEGADOR);
       expect(r.status).toBe(404);
       expect(registroCliques.registrar).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Funcionalidade: contar o clique numa loja de aplicativos (RN70)', () => {
+    const NAVEGADOR = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) Safari/604.1';
+    const post = (loja = 'android') =>
+      http().post(`/v1/publico/filiais/k7Qm2xPa/cliques-loja-app/${loja}`).set('User-Agent', NAVEGADOR);
+
+    it('Dado um navegador, então 204, no-store, e registra com a loja e os dados da página', async () => {
+      const r = await post().set('Origin', 'https://tabloide.app');
+      expect(r.status).toBe(204);
+      expect(r.headers['cache-control']).toBe('no-store');
+      expect(registroCliquesLojaApp.registrar).toHaveBeenCalledWith({
+        loja: 'android',
+        tenantId: 't1',
+        filialId: 'f1',
+        fuso: 'America/Sao_Paulo',
+      });
+      expect(registroCliques.registrar).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['botão não exibido', () => post('ios')],
+      ['robô', () => post().set('User-Agent', 'WhatsApp/2.0')],
+      ['origem=painel', () => post().query({ origem: 'painel' })],
+      ['Origin de outro site', () => post().set('Origin', 'https://malicioso.com')],
+    ])('Dado %s, então 204 e não registra', async (_nome, requisicao) => {
+      expect((await requisicao()).status).toBe(204);
+      expect(registroCliquesLojaApp.registrar).not.toHaveBeenCalled();
+    });
+
+    it.each(['windows', 'Android', 'constructor'])(
+      'Dado a loja %s, então o mesmo 404 do GET',
+      async (loja) => {
+        const r = await post(loja);
+        expect(r.status).toBe(404);
+        expect(r.body.erro).toEqual({ codigo: 'RECURSO_NAO_ENCONTRADO', mensagem: 'Página não encontrada.' });
+        expect(registroCliquesLojaApp.registrar).not.toHaveBeenCalled();
+      },
+    );
+
+    it('Dado código inexistente, então 404 e não registra', async () => {
+      publico.obterPagina.mockRejectedValue(paginaNaoEncontrada());
+      expect((await post()).status).toBe(404);
+      expect(registroCliquesLojaApp.registrar).not.toHaveBeenCalled();
     });
   });
 });

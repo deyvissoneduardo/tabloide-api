@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { QueryTypes } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import type { DataISO } from '../../../common/utils/date-only';
+import type { LojaApp } from '../../lojistas/domain/lojas-app';
 import type { Intervalo } from '../domain/periodo-relatorio';
 
 export interface FilialDoLojista {
@@ -26,8 +27,13 @@ export interface TotaisDaFilial {
 }
 
 export interface Agregados {
-  /** `cliques` só por data (RN65); hora e dia da semana são só acessos (o pico não muda). */
-  porData: Array<{ data: DataISO; total: number; cliques: number }>;
+  /** `cliques` (RN65) e `cliquesLojasApp` (RN71) só por data; hora e dia da semana são só acessos (o pico não muda). */
+  porData: Array<{
+    data: DataISO;
+    total: number;
+    cliques: number;
+    cliquesLojasApp: Record<LojaApp, number>;
+  }>;
   porHora: Array<{ hora: number; total: number }>;
   /** ISODOW: 1 = segunda … 7 = domingo. */
   porDiaSemana: Array<{ diaSemana: number; total: number }>;
@@ -48,6 +54,8 @@ interface LinhaAgregada {
   gHora: number;
   total: number;
   cliques: number;
+  cliquesAndroid: number;
+  cliquesIos: number;
 }
 
 /** VALUES com CAST explícito (padrão de estrutura.service.ts); os valores vão por replacements. */
@@ -80,6 +88,15 @@ export class AcessosQuery {
        FROM filiais WHERE tenant_id = :tenantId`,
       { replacements: { tenantId }, type: QueryTypes.SELECT },
     );
+  }
+
+  /** lojista_ativacoes.funcionalidades como está no banco (RN67). */
+  async funcionalidadesDoLojista(tenantId: string): Promise<unknown> {
+    const [linha] = await this.sequelize.query<{ funcionalidades: unknown }>(
+      'SELECT funcionalidades FROM lojista_ativacoes WHERE lojista_id = :tenantId',
+      { replacements: { tenantId }, type: QueryTypes.SELECT },
+    );
+    return linha?.funcionalidades;
   }
 
   /**
@@ -127,7 +144,9 @@ export class AcessosQuery {
        SELECT to_char(a.data, 'YYYY-MM-DD') AS data, a.hora,
               EXTRACT(ISODOW FROM a.data)::int AS "diaSemana",
               GROUPING(a.data) AS "gData", GROUPING(a.hora) AS "gHora",
-              SUM(a.quantidade)::int AS total, SUM(a.cliques_whatsapp)::int AS cliques
+              SUM(a.quantidade)::int AS total, SUM(a.cliques_whatsapp)::int AS cliques,
+              SUM(a.cliques_loja_android)::int AS "cliquesAndroid",
+              SUM(a.cliques_loja_ios)::int AS "cliquesIos"
        FROM acessos_filial a
        JOIN p ON p.filial_id = a.filial_id AND a.data BETWEEN p.inicio AND p.fim
        WHERE a.tenant_id = :tenantId AND (CAST(:filialId AS uuid) IS NULL OR a.filial_id = :filialId)
@@ -135,7 +154,13 @@ export class AcessosQuery {
       { replacements, type: QueryTypes.SELECT },
     );
     for (const l of linhas) {
-      if (l.gData === 0) vazio.porData.push({ data: l.data!, total: l.total, cliques: l.cliques });
+      if (l.gData === 0)
+        vazio.porData.push({
+          data: l.data!,
+          total: l.total,
+          cliques: l.cliques,
+          cliquesLojasApp: { android: l.cliquesAndroid, ios: l.cliquesIos },
+        });
       else if (l.gHora === 0) vazio.porHora.push({ hora: Number(l.hora), total: l.total });
       else vazio.porDiaSemana.push({ diaSemana: l.diaSemana!, total: l.total });
     }

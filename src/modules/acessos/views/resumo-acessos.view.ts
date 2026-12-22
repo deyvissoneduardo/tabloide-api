@@ -44,6 +44,12 @@ export class PicoAcessosView {
   porDiaSemana!: number[] | null;
 }
 
+/** RN71: cada chave só existe com a loja liberada (0 sem cliques). */
+export class CliquesLojasAppView {
+  android?: number;
+  ios?: number;
+}
+
 export class ResumoAcessosView {
   intervalo!: IntervaloAcessosView;
   /** Respeita filialId. */
@@ -53,6 +59,8 @@ export class ResumoAcessosView {
   /** RN65: % com 1 casa (cliques ÷ acessos); null quando total = 0. Pode passar de 100. */
   @ApiProperty({ type: Number, nullable: true, example: 4.2 })
   taxaCliqueWhatsapp!: number | null;
+  /** RN71: cliques nos botões das lojas de aplicativos; respeita filialId. {} sem loja liberada. */
+  cliquesLojasApp!: CliquesLojasAppView;
   /** Ranking: ignora filialId. */
   porFilial!: AcessosPorFilialView[];
   /** Um item por data do intervalo, com 0 nos dias sem acesso. */
@@ -68,6 +76,7 @@ export function resumoAcessosView(r: ResumoAcessos): ResumoAcessosView {
     total: r.total,
     cliquesWhatsapp: r.cliquesWhatsapp,
     taxaCliqueWhatsapp: r.taxaCliqueWhatsapp,
+    cliquesLojasApp: { ...r.cliquesLojasApp },
     porFilial: r.porFilial.map((f) => ({
       filialId: f.filialId,
       nome: f.nome,
