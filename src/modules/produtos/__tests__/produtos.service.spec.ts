@@ -345,7 +345,7 @@ describe('Funcionalidade: ProdutosService', () => {
       ['P-vigente', true],
       ['P-vigente-sem-limite', true],
       ['P-agendado', true],
-      ['P-vencido', false],
+      ['P-vencido', true],
       ['P-excluido', false],
     ])('Esquema do Cenário: edição de %s', (rotulo, editavel) => {
       it(editavel ? 'Então o produto é atualizado' : 'Então ITEM_NAO_EDITAVEL', async () => {
@@ -549,6 +549,27 @@ describe('Funcionalidade: ProdutosService', () => {
       });
     });
 
+    describe('Esquema do Cenário: reativar produto vencido (RN26)', () => {
+      it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+        [
+          'só a data limite',
+          { dataLimite: '2026-10-30' },
+          { dataInicio: '2026-10-18', dataLimite: '2026-10-30' },
+        ],
+        [
+          'início futuro',
+          { dataInicio: '2026-10-25', dataLimite: '2026-10-30' },
+          { dataInicio: '2026-10-25', dataLimite: '2026-10-30' },
+        ],
+      ])('Dado %s, então grava, audita e avisa a página', async (_rotulo, dto, gravado) => {
+        const { produto, resultado } = editar(ROTULOS['P-vencido'], dto);
+        await resultado;
+        expect(produto.update).toHaveBeenCalledWith(gravado, { transaction: t });
+        expect(auditoria.registrarAlteracoes.mock.calls[0]![4]).toEqual(gravado);
+        expect(eventos.emit).toHaveBeenCalledTimes(1);
+      });
+    });
+
     describe('Cenário: produto vence à meia-noite no fuso da filial', () => {
       it('Então às 23:59:59 em São Paulo ainda edita', async () => {
         agora = new Date('2026-10-19T02:59:59Z');
@@ -557,11 +578,14 @@ describe('Funcionalidade: ProdutosService', () => {
         expect(produto.update).toHaveBeenCalled();
       });
 
-      it('Mas à 00:00 já é ITEM_NAO_EDITAVEL', async () => {
+      it('Mas à 00:00 já está vencido, e a nova data limite recomeça a oferta hoje', async () => {
         agora = new Date('2026-10-19T03:00:00Z');
-        await expect(editar(ROTULOS['P-vigente-ultimo-dia'], { nome: 'X' }).resultado).rejects.toMatchObject({
-          codigo: CodigoErro.ITEM_NAO_EDITAVEL,
-        });
+        const { produto, resultado } = editar(ROTULOS['P-vigente-ultimo-dia'], { dataLimite: '2026-10-25' });
+        await resultado;
+        expect(produto.update).toHaveBeenCalledWith(
+          { dataInicio: '2026-10-19', dataLimite: '2026-10-25' },
+          { transaction: t },
+        );
       });
     });
   });
@@ -765,8 +789,8 @@ describe('Funcionalidade: ProdutosService', () => {
       expect(auditoria.registrarAlteracoes).not.toHaveBeenCalled();
     });
 
-    it('Dado produto vencido, então ITEM_NAO_EDITAVEL e o link não muda (RN26)', async () => {
-      produtoModel.findOne.mockResolvedValue(umProduto(ROTULOS['P-vencido']));
+    it('Dado produto excluído, então ITEM_NAO_EDITAVEL e o link não muda (RN26)', async () => {
+      produtoModel.findOne.mockResolvedValue(umProduto(ROTULOS['P-excluido']));
       await expect(service.editar('t1', 'f1', 'p1', { linkAtivo: true })).rejects.toMatchObject({
         codigo: CodigoErro.ITEM_NAO_EDITAVEL,
       });
