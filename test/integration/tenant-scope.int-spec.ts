@@ -24,7 +24,9 @@ describe('Funcionalidade: Trava de tenant contra um Postgres real (RNF04)', () =
 
   beforeAll(async () => {
     banco = await iniciarBanco();
+    // o banco de testes é persistente: a tabela pode ter ficado de uma rodada anterior
     await banco.sequelize.query(`
+      DROP TABLE IF EXISTS notas_de_teste;
       CREATE TABLE notas_de_teste (id int PRIMARY KEY, tenant_id text NOT NULL, texto text NOT NULL);
       INSERT INTO notas_de_teste VALUES (1, 'A', 'nota de A'), (2, 'B', 'nota de B');
     `);
