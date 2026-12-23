@@ -32,7 +32,7 @@ describe('Funcionalidade: View de produto', () => {
   describe.each([
     ['P-vigente', {}, 'VIGENTE', true, false],
     ['P-agendado', { dataInicio: '2026-10-20', dataLimite: '2026-10-30' }, 'AGENDADO', true, true],
-    ['P-vencido', { dataInicio: '2026-10-01', dataLimite: '2026-10-17' }, 'VENCIDO', false, false],
+    ['P-vencido', { dataInicio: '2026-10-01', dataLimite: '2026-10-17' }, 'VENCIDO', true, true],
     ['P-excluido', { deletedAt: new Date('2026-10-15T12:00:00Z') }, 'EXCLUIDO', false, false],
   ])(
     'Esquema do Cenário: situação e flags de %s',

@@ -22,6 +22,57 @@ describe('Funcionalidade: Edição de datas (RN26, RN42)', () => {
         }));
     });
 
+    describe('Funcionalidade: reativar vencido, quando permitido', () => {
+      const VENCIDO = item('2026-10-01', '2026-10-17');
+      const reativar = (novas: Record<string, string | null>, atual = VENCIDO) =>
+        validarEdicaoDeDatas(atual, novas as DatasInformadas, HOJE, { permiteReativar: true });
+
+      it.each<[string, Record<string, string | null>, string, string | null]>([
+        ['nova data limite começa hoje', { dataLimite: '2026-10-30' }, '2026-10-18', '2026-10-30'],
+        ['limite hoje vale um dia', { dataLimite: '2026-10-18' }, '2026-10-18', '2026-10-18'],
+        ['sem limite começa hoje', { dataLimite: null }, '2026-10-18', null],
+        [
+          'reenviar o início antigo com novo limite começa hoje',
+          { dataInicio: '2026-10-01', dataLimite: '2026-10-30' },
+          '2026-10-18',
+          '2026-10-30',
+        ],
+        [
+          'início futuro agenda',
+          { dataInicio: '2026-10-25', dataLimite: '2026-10-30' },
+          '2026-10-25',
+          '2026-10-30',
+        ],
+        [
+          'as mesmas datas mantêm o vencido',
+          { dataInicio: '2026-10-01', dataLimite: '2026-10-17' },
+          '2026-10-01',
+          '2026-10-17',
+        ],
+        ['sem datas mantém o vencido', {}, '2026-10-01', '2026-10-17'],
+      ])('Dado %s', (_rotulo, novas, inicio, limite) =>
+        expect(reativar(novas)).toEqual({ ok: true, valor: { inicio, limite } }),
+      );
+
+      it.each<[string, Record<string, string | null>, string]>([
+        ['início novo com o limite vencido', { dataInicio: '2026-10-20' }, 'DATA_LIMITE_INVALIDA'],
+        ['outro limite no passado', { dataLimite: '2026-10-16' }, 'DATA_LIMITE_INVALIDA'],
+        [
+          'outro início no passado',
+          { dataInicio: '2026-10-10', dataLimite: '2026-10-30' },
+          'DATA_INICIO_INVALIDA',
+        ],
+      ])('Dado %s, então é recusado', (_rotulo, novas, codigo) =>
+        expect(reativar(novas)).toMatchObject({ ok: false, codigo }),
+      );
+
+      it('Dado item excluído, então continua ITEM_NAO_EDITAVEL', () =>
+        expect(reativar({ dataLimite: '2026-10-30' }, item('2026-10-01', '2026-10-17', true))).toMatchObject({
+          ok: false,
+          codigo: 'ITEM_NAO_EDITAVEL',
+        }));
+    });
+
     describe('Cenário: item excluído não é editável', () => {
       it('Então recebo ITEM_NAO_EDITAVEL', () =>
         expect(editar(item('2026-10-01', null, true), { dataLimite: '2026-10-30' })).toMatchObject({

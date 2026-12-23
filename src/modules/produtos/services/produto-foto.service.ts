@@ -26,18 +26,18 @@ export class ProdutoFotoService {
 
   /**
    * A leitura prévia, sem trava, barra produto alheio ou não editável antes de gastar CPU com a
-   * imagem. A situação é revalidada com a linha travada: se mudou no meio, a foto nova vira órfã.
+   * imagem. A exclusão é revalidada com a linha travada: se mudou no meio, a foto nova vira órfã.
    */
   async substituir(tenantId: string, filialId: string, id: string, foto: Buffer): Promise<ProdutoView> {
     const filial = await this.filiais.obter(tenantId, filialId);
     const hoje = this.vigencia.hojeDaFilial(filial);
-    await this.produtos.obterEditavel(tenantId, filialId, id, hoje);
+    await this.produtos.obterEditavel(tenantId, filialId, id);
 
     const imagem = await this.midia.processar(tenantId, foto, 'produto');
     const caminho = await this.midia.salvar(tenantId, 'produto', imagem);
     try {
       return await this.sequelize.transaction(async (transaction) => {
-        const produto = await this.produtos.obterEditavel(tenantId, filialId, id, hoje, transaction);
+        const produto = await this.produtos.obterEditavel(tenantId, filialId, id, transaction);
         await produto.update({ fotoPath: caminho }, { transaction });
         this.emitirAposCommit(transaction, tenantId, filialId);
         return this.produtos.paraView(produto, filial, hoje, transaction);
@@ -53,7 +53,7 @@ export class ProdutoFotoService {
     const filial = await this.filiais.obter(tenantId, filialId);
     const hoje = this.vigencia.hojeDaFilial(filial);
     return this.sequelize.transaction(async (transaction) => {
-      const produto = await this.produtos.obterEditavel(tenantId, filialId, id, hoje, transaction);
+      const produto = await this.produtos.obterEditavel(tenantId, filialId, id, transaction);
       if (produto.fotoPath !== null) {
         await produto.update({ fotoPath: null }, { transaction });
         this.emitirAposCommit(transaction, tenantId, filialId);

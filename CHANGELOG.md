@@ -18,6 +18,11 @@ Todas as mudanças relevantes da API do Tabloide Digital. O formato segue o
   - **Nova rota `POST /v1/publico/filiais/:codigo/cliques-loja-app/:loja`**, com as
     mesmas regras do clique no WhatsApp.
   - **Painel de acessos:** ganha `cliquesLojasApp`, com o total de cada loja liberada.
+- **Edição e reativação de produto vencido (RN26).** O `PATCH` e as rotas de foto aceitam
+  produto vencido. Sem mudar as datas, ele continua vencido; com novas datas, volta a
+  vigente ou agendado, com o mesmo link. Se só `dataLimite` mudar, o início passa a ser
+  hoje. A view devolve `editavel` e `dataInicioEditavel` verdadeiros. Panfletos vencidos e
+  itens excluídos continuam bloqueados.
 - **Link e QR Code por produto e por categoria (RN72–RN83).**
   - **Liberação:** por lojista, direto no banco, em `lojista_ativacoes.funcionalidades`
     (`linkProduto`, `linkCategoria`). Nova rota `GET /v1/painel/lojista/funcionalidades`.
