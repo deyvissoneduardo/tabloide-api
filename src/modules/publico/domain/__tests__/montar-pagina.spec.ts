@@ -11,6 +11,7 @@ const FILIAL: FilialPublicaRow = {
   sePanfleto: false,
   whatsapp: null,
   whatsappMensagem: null,
+  qrcodeAtivo: true,
   lojista: {
     nomeFantasia: 'M',
     logoPath: null,

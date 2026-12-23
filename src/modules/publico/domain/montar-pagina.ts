@@ -26,6 +26,8 @@ export interface FilialPublicaRow {
   whatsapp: string | null;
   /** null = texto padrão, resolvido na view (D2). */
   whatsappMensagem: string | null;
+  /** RN80: valor guardado; a regra com a liberação é qrCodeDaFilialAtivo (RN82). */
+  qrcodeAtivo: boolean;
   lojista: {
     nomeFantasia: string;
     logoPath: string | null;
@@ -118,16 +120,13 @@ export function montarLojasApp(configuracaoPagina: unknown, funcionalidades: unk
  * na ordem do lojista, com os não posicionados no fim em ordem alfabética pt-BR (RN30, RN45).
  * O desempate por id deixa a resposta e o ETag estáveis.
  */
-export function montarPagina(entrada: {
-  filial: FilialPublicaRow;
-  panfleto: PanfletoRow | null;
-  produtos: ProdutoRow[];
-  /** Grupos extras sem produtos: na prática nunca existem, mas o descarte é explícito. */
-  categoriasVazias?: Array<{ id: string; nome: string; posicao: number | null }>;
-}): PaginaPublica {
+export function agruparPorCategoria(
+  produtos: readonly ProdutoRow[],
+  categoriasVazias: Array<{ id: string; nome: string; posicao: number | null }> = [],
+): CategoriaDaPagina[] {
   const grupos = new Map<string, CategoriaDaPagina>();
-  for (const c of entrada.categoriasVazias ?? []) grupos.set(c.id, { ...c, produtos: [] });
-  for (const produto of entrada.produtos) {
+  for (const c of categoriasVazias) grupos.set(c.id, { ...c, produtos: [] });
+  for (const produto of produtos) {
     const { id, nome, posicao } = produto.categoria;
     let grupo = grupos.get(id);
     if (!grupo) {
@@ -139,10 +138,20 @@ export function montarPagina(entrada: {
 
   const categorias = [...grupos.values()].filter((g) => g.produtos.length > 0).sort(compararPorPosicao);
   for (const grupo of categorias) grupo.produtos.sort(compararPorPosicao);
+  return categorias;
+}
+
+export function montarPagina(entrada: {
+  filial: FilialPublicaRow;
+  panfleto: PanfletoRow | null;
+  produtos: ProdutoRow[];
+  /** Grupos extras sem produtos: na prática nunca existem, mas o descarte é explícito. */
+  categoriasVazias?: Array<{ id: string; nome: string; posicao: number | null }>;
+}): PaginaPublica {
   return {
     filial: entrada.filial,
     panfleto: entrada.panfleto,
-    categorias,
+    categorias: agruparPorCategoria(entrada.produtos, entrada.categoriasVazias),
     aparencia: montarAparencia(entrada.filial.lojista.configuracaoPagina, entrada.panfleto),
     lojasApp: montarLojasApp(
       entrada.filial.lojista.configuracaoPagina,

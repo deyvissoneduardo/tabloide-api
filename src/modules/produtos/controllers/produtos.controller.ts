@@ -59,6 +59,7 @@ export class ProdutosController {
     CodigoErro.DATA_LIMITE_INVALIDA,
     CodigoErro.LIMITE_DO_PLANO_ATINGIDO,
     CodigoErro.LOJISTA_DESATIVADO,
+    CodigoErro.FUNCIONALIDADE_NAO_LIBERADA,
     CodigoErro.IMAGEM_INVALIDA,
     CodigoErro.IMAGEM_MUITO_GRANDE,
     CodigoErro.ARMAZENAMENTO_INDISPONIVEL,
@@ -108,6 +109,7 @@ export class ProdutosController {
     CodigoErro.DATA_LIMITE_INVALIDA,
     CodigoErro.PRECO_ORIGINAL_INVALIDO,
     CodigoErro.LOJISTA_DESATIVADO,
+    CodigoErro.FUNCIONALIDADE_NAO_LIBERADA,
   )
   editar(
     @TenantId() tenantId: string,

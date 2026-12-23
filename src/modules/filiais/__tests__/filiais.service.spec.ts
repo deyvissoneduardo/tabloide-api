@@ -604,4 +604,42 @@ describe('Funcionalidade: Gestão de filiais', () => {
       });
     });
   });
+
+  describe('Funcionalidade: ligar e desligar o QR Code da filial (RN80)', () => {
+    const comUpdate = (qrcodeAtivo: boolean) => {
+      const update = jest.fn();
+      filialModel.findOne.mockResolvedValue(Object.assign(umaFilial({ qrcodeAtivo }), { update }));
+      return update;
+    };
+
+    it('Então trava a filial, grava, audita e emite o evento após o commit', async () => {
+      const update = comUpdate(true);
+      expect(await service.definirQrCodeAtivo('T1', 'F1', false, t)).toBe(true);
+      expect(filialModel.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'F1', tenantId: 'T1' }, transaction: t, lock: 'UPDATE' }),
+      );
+      expect(update).toHaveBeenCalledWith({ qrcodeAtivo: false }, { transaction: t });
+      expect(auditoria.registrarAlteracoes).toHaveBeenCalledWith(
+        'T1',
+        'FILIAL',
+        'F1',
+        { qrcodeAtivo: true },
+        { qrcodeAtivo: false },
+        CAMPOS_AUDITADOS.FILIAL,
+        { transaction: t },
+      );
+      expect(eventos.emit).not.toHaveBeenCalled();
+      await t.commit();
+      expect(eventos.emit).toHaveBeenCalledWith(EVENTO, { tenantId: 'T1', filialId: 'F1' });
+    });
+
+    it('E repetir o valor não grava, não audita e não emite', async () => {
+      const update = comUpdate(false);
+      expect(await service.definirQrCodeAtivo('T1', 'F1', false, t)).toBe(false);
+      await t.commit();
+      expect(update).not.toHaveBeenCalled();
+      expect(auditoria.registrarAlteracoes).not.toHaveBeenCalled();
+      expect(eventos.emit).not.toHaveBeenCalled();
+    });
+  });
 });

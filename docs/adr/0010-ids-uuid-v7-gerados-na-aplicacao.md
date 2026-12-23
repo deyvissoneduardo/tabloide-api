@@ -16,6 +16,8 @@ IDs aparecem em URLs do painel e não podem ser enumeráveis (RNF05). As tabelas
 
 Toda PK é `uuid` versão 7, gerada no service com `v7()` da lib `uuid` antes do insert.
 
+**Exceção (2026-12-23):** `links_itens` tem como PK o próprio código público do link (`codigo varchar(8)`, aleatório, gerado no service). O código já é único, nunca muda (RN73) e é por ele que o link é buscado; um UUID seria uma segunda chave sem uso. Aleatório, ele não é sequencial, então RNF05 continua atendida. Vale só para essa tabela: outra exceção exige nova decisão.
+
 ## Consequences
 
 **Pros:**

@@ -35,6 +35,7 @@ const ATRIBUTOS_LISTAGEM = [
   'sePanfleto',
   'whatsapp',
   'whatsappMensagem',
+  'qrcodeAtivo',
   'createdAt',
   'updatedAt',
 ];
@@ -199,6 +200,33 @@ export class FiliaisService {
       this.emitirAposCommit(transaction, { tenantId, filialId: id });
       return filial;
     });
+  }
+
+  /**
+   * RN80: liga ou desliga o QR Code da filial, auditado. A transação é de quem chama (sozinho ou no
+   * lote). Trava a filial; devolve false, sem gravar, se já estava assim.
+   */
+  async definirQrCodeAtivo(
+    tenantId: string,
+    id: string,
+    ativo: boolean,
+    transaction: Transaction,
+  ): Promise<boolean> {
+    const filial = await this.obter(tenantId, id, { transaction, lock: transaction.LOCK.UPDATE });
+    const antes = filial.qrcodeAtivo;
+    if (antes === ativo) return false;
+    await filial.update({ qrcodeAtivo: ativo }, { transaction });
+    await this.auditoria.registrarAlteracoes(
+      tenantId,
+      'FILIAL',
+      id,
+      { qrcodeAtivo: antes },
+      { qrcodeAtivo: ativo },
+      CAMPOS_AUDITADOS.FILIAL,
+      { transaction },
+    );
+    this.emitirAposCommit(transaction, { tenantId, filialId: id });
+    return true;
   }
 
   /** RN12/RN25: exclui logicamente a filial e tudo dela; um erro em qualquer handler desfaz tudo. */

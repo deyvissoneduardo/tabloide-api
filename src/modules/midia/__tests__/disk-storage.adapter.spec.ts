@@ -35,6 +35,15 @@ describe('Funcionalidade: Armazenar em disco (dev/test)', () => {
     });
   });
 
+  describe('Cenário: ler', () => {
+    it('Então devolve o conteúdo; arquivo inexistente ou fora da raiz falha', async () => {
+      await adapter.salvar(Buffer.from('conteudo'), 't1/logo/x.webp');
+      expect(String(await adapter.ler('t1/logo/x.webp'))).toBe('conteudo');
+      await expect(adapter.ler('t1/logo/y.webp')).rejects.toThrow();
+      await expect(adapter.ler('../fora.webp')).rejects.toThrow(/fora da raiz/);
+    });
+  });
+
   describe('Cenário: URL pública', () => {
     it('Então base local + caminho', () =>
       expect(adapter.urlPublica('t1/logo/a.webp')).toBe(

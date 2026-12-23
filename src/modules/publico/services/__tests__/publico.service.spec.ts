@@ -1,9 +1,11 @@
+import { Logger } from '@nestjs/common';
 import { gunzipSync } from 'node:zlib';
 import { Test } from '@nestjs/testing';
 import { ClockService } from '../../../../common/clock/clock.service';
 import { MetricasService } from '../../../../common/observabilidade/metricas.service';
 import type { DataISO } from '../../../../common/utils/date-only';
 import { AppConfig } from '../../../../config/app.config';
+import { LinksService } from '../../../links/services/links.service';
 import { StatusLojista } from '../../../lojistas/models/status-lojista';
 import { MidiaService } from '../../../midia/services/midia.service';
 import { PaginaPublicaCache } from '../pagina-publica.cache';
@@ -23,6 +25,7 @@ describe('Funcionalidade: Obter página pública da filial (RN23, RN27–RN32, R
     buscarProdutosVigentes: jest.fn(),
   };
   const clock = { agora: jest.fn() };
+  const links = { obterAtivo: jest.fn() };
   const midia = { urlPublica: (p: string) => `https://cdn/${p}` };
 
   beforeEach(async () => {
@@ -39,6 +42,7 @@ describe('Funcionalidade: Obter página pública da filial (RN23, RN27–RN32, R
         { provide: AppConfig, useValue: configCache() },
         { provide: PaginaPublicaQuery, useValue: query },
         { provide: MidiaService, useValue: midia },
+        { provide: LinksService, useValue: links },
         { provide: ClockService, useValue: clock },
       ],
     }).compile();
@@ -401,6 +405,120 @@ describe('Funcionalidade: Obter página pública da filial (RN23, RN27–RN32, R
       await expect(service.obterPagina(CODIGO)).rejects.toMatchObject(naoEncontrado);
       clock.agora.mockReturnValue(new Date('2026-10-18T15:00:11Z'));
       expect((await obter()).filial.nome).toBe('Centro');
+    });
+  });
+
+  describe('Funcionalidade: QR Code da filial desligado (RN80, RN82)', () => {
+    const LIBERADA = { linkProduto: true };
+
+    it('Então o mesmo 404, sem consultar o conteúdo, e religar vale na hora pelo evento', async () => {
+      query.buscarFilialPorCodigo.mockResolvedValue(umaFilialPublica().comQrCode(false, LIBERADA).build());
+      await expect(service.obterPagina(CODIGO)).rejects.toMatchObject(naoEncontrado);
+      await expect(service.obterPagina(CODIGO)).rejects.toMatchObject(naoEncontrado);
+      expect(query.buscarFilialPorCodigo).toHaveBeenCalledTimes(1);
+      expect(query.buscarProdutosVigentes).not.toHaveBeenCalled();
+
+      query.buscarFilialPorCodigo.mockResolvedValue(umaFilialPublica().comQrCode(true, LIBERADA).build());
+      cache.invalidar({ tenantId: 't1', filialId: 'f1' });
+      expect((await obter()).filial.nome).toBe('Centro');
+    });
+
+    it('E sem nenhuma liberação o desligamento é ignorado', async () => {
+      query.buscarFilialPorCodigo.mockResolvedValue(umaFilialPublica().comQrCode(false, {}).build());
+      expect((await obter()).filial.nome).toBe('Centro');
+    });
+  });
+
+  describe('Funcionalidade: página com o item do link (RN74–RN76)', () => {
+    const LINK = 'w4Tn9cHb';
+    const doProduto = (nome: string) => ({ codigo: LINK, tipo: 'PRODUTO', itemId: `id-${nome}` });
+    const abrir = async (funcionalidades: object = { linkProduto: true, linkCategoria: true }) => {
+      query.buscarFilialPorCodigo.mockResolvedValue(
+        umaFilialPublica().comQrCode(true, funcionalidades).build(),
+      );
+      return service.obterPagina(CODIGO);
+    };
+    beforeEach(() =>
+      query.buscarProdutosVigentes.mockResolvedValue([
+        umProduto('Café', 'Mercearia'),
+        umProduto('Arroz', 'Mercearia'),
+        umProduto('Sabão', 'Limpeza'),
+      ]),
+    );
+
+    it('Dado um produto no ar, então a página inteira mais só ele, com ETag próprio e sem ids', async () => {
+      const pagina = await abrir();
+      links.obterAtivo.mockResolvedValue(doProduto('Café'));
+      const r = (await service.obterComLink(pagina, LINK))!;
+      const corpo = JSON.parse(r.corpo);
+      expect(links.obterAtivo).toHaveBeenCalledWith('t1', 'f1', LINK);
+      expect(corpo.link).toEqual({
+        tipo: 'PRODUTO',
+        disponivel: true,
+        categorias: [{ nome: 'Mercearia', produtos: [{ nome: 'Café', precoPromocionalCentavos: 100 }] }],
+      });
+      const { link: _link, ...normal } = corpo;
+      expect(normal).toEqual(JSON.parse(pagina.corpo));
+      expect(r.etag).not.toBe(pagina.etag);
+      expect(r.corpo).not.toMatch(/id-|c-Mercearia|"t1"/);
+    });
+
+    it('Dado o panfleto em exibição, então o produto do link aparece mesmo assim (RN44)', async () => {
+      query.buscarFilialPorCodigo.mockResolvedValue(
+        umaFilialPublica().comSePanfleto().comQrCode(true, { linkProduto: true }).build(),
+      );
+      query.buscarPanfletoVigente.mockResolvedValue({
+        tipoArquivo: 'IMAGEM',
+        imagemPath: 'p.webp',
+        imagemLargura: 1,
+        imagemAltura: 1,
+        dataLimite: null,
+      });
+      links.obterAtivo.mockResolvedValue(doProduto('Café'));
+      const corpo = JSON.parse((await service.obterComLink(await service.obterPagina(CODIGO), LINK))!.corpo);
+      expect(corpo.panfleto).not.toBeNull();
+      expect(corpo.estrutura.categorias).toEqual([]);
+      expect(corpo.link.disponivel).toBe(true);
+    });
+
+    it('Dado o item fora do ar, então disponivel false, sem nome nem motivo', async () => {
+      links.obterAtivo.mockResolvedValue(doProduto('Vencido'));
+      const r = await service.obterComLink(await abrir(), LINK);
+      expect(JSON.parse(r!.corpo).link).toEqual({ tipo: 'PRODUTO', disponivel: false });
+    });
+
+    it.each([['curto'], [undefined], [['w4Tn9cHb', 'w4Tn9cHb']], [{ a: '1' }]])(
+      'Dado ?link=%j mal formado, então null sem tocar no banco',
+      async (codigo) => {
+        expect(await service.obterComLink(await abrir(), codigo)).toBeNull();
+        expect(links.obterAtivo).not.toHaveBeenCalled();
+      },
+    );
+
+    it('Dado o banco fora ou lento, então null no limite: a página normal continua no ar', async () => {
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const pagina = await abrir();
+      links.obterAtivo.mockRejectedValue(new Error('conexão recusada'));
+      expect(await service.obterComLink(pagina, LINK)).toBeNull();
+      links.obterAtivo.mockReturnValue(new Promise(() => undefined));
+      expect(await service.obterComLink(pagina, LINK)).toBeNull();
+      expect(Logger.prototype.warn).toHaveBeenCalledTimes(2);
+    });
+
+    it('E sem liberação a página em cache não guarda os dados do link', async () => {
+      expect((await abrir({})).paraLink).toBeNull();
+    });
+
+    it('Dado nenhuma liberação, tipo não liberado ou link inexistente, então null (RN76)', async () => {
+      const semNenhuma = await abrir({});
+      expect(await service.obterComLink(semNenhuma, LINK)).toBeNull();
+      expect(links.obterAtivo).not.toHaveBeenCalled();
+      cache.limpar();
+      const soCategoria = await abrir({ linkCategoria: true });
+      links.obterAtivo.mockResolvedValue(doProduto('Café'));
+      expect(await service.obterComLink(soCategoria, LINK)).toBeNull();
+      links.obterAtivo.mockResolvedValue(null);
+      expect(await service.obterComLink(soCategoria, LINK)).toBeNull();
     });
   });
 });

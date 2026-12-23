@@ -7,12 +7,12 @@ import { ClockService } from '../../../common/clock/clock.service';
 import { valorParaAuditoria } from '../domain/valor-auditado';
 import { AuditoriaAlteracao, type EntidadeAuditada } from '../models/auditoria-alteracao.model';
 
-export type ValorAuditavel = string | number | null | undefined;
+export type ValorAuditavel = string | number | boolean | null | undefined;
 type Valores = Record<string, ValorAuditavel>;
 
 export const CAMPOS_AUDITADOS = {
   /** RN62: WhatsApp gravado mascarado e mensagem só como marcador (valor-auditado.ts, LGPD). */
-  FILIAL: ['fusoHorario', 'whatsapp', 'whatsappMensagem'],
+  FILIAL: ['fusoHorario', 'whatsapp', 'whatsappMensagem', 'qrcodeAtivo'],
   PANFLETO: ['dataInicio', 'dataLimite', 'imagemPath'],
   PRODUTO: ['precoPromocionalCentavos', 'precoOriginalCentavos', 'dataInicio', 'dataLimite'],
 } as const satisfies Record<EntidadeAuditada, readonly string[]>;

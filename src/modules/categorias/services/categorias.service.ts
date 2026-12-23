@@ -11,6 +11,7 @@ import { naoEncontrado } from '../../../common/errors/errors';
 import type { DataISO } from '../../../common/utils/date-only';
 import { ordenarPorPosicao } from '../../../common/utils/ordem';
 import { FiliaisService, type OpcoesObterFilial } from '../../filiais/services/filiais.service';
+import { LinksService } from '../../links/services/links.service';
 import { Produto } from '../../produtos/models/produto.model';
 import { VigenciaService } from '../../vigencia/services/vigencia.service';
 import type { CriarCategoriaDto } from '../dtos/criar-categoria.dto';
@@ -45,20 +46,39 @@ export class CategoriasService {
     private readonly filiais: FiliaisService,
     private readonly vigencia: VigenciaService,
     private readonly eventos: EventEmitter2,
+    private readonly links: LinksService,
   ) {}
 
   async listar(tenantId: string, filialId: string): Promise<CategoriaView[]> {
     const filial = await this.filiais.obter(tenantId, filialId);
     const linhas = await this.comContagem(tenantId, filialId, this.vigencia.hojeDaFilial(filial));
     // RN45: a mesma ordem da página pública
-    return ordenarPorPosicao(linhas).map(categoriaView);
+    const links = await this.links.porItens(
+      tenantId,
+      filial,
+      'CATEGORIA',
+      linhas.map((c) => c.id),
+    );
+    return ordenarPorPosicao(linhas).map((c) => categoriaView(c, links.get(c.id) ?? null));
   }
 
   /** Nome repetido na filial: o índice único vira CATEGORIA_JA_EXISTE no filtro (sem consulta prévia, sem corrida). */
   async criar(tenantId: string, filialId: string, dto: CriarCategoriaDto): Promise<CategoriaView> {
-    await this.filiais.obter(tenantId, filialId);
-    const categoria = await this.categoriaModel.create({ id: uuidv7(), tenantId, filialId, nome: dto.nome });
-    return categoriaView({ ...categoria.get(), vigentes: 0, agendados: 0, vencidos: 0 });
+    const filial = await this.filiais.obter(tenantId, filialId);
+    if (dto.linkAtivo !== undefined) await this.links.exigirLiberacao(tenantId, 'CATEGORIA');
+    const categoria = await this.sequelize.transaction(async (transaction) => {
+      const criada = await this.categoriaModel.create(
+        { id: uuidv7(), tenantId, filialId, nome: dto.nome },
+        { transaction },
+      );
+      if (dto.linkAtivo) await this.definirLink(criada, true, transaction);
+      return criada;
+    });
+    const links = await this.links.porItens(tenantId, filial, 'CATEGORIA', [categoria.id]);
+    return categoriaView(
+      { ...categoria.get(), vigentes: 0, agendados: 0, vencidos: 0 },
+      links.get(categoria.id) ?? null,
+    );
   }
 
   async renomear(
@@ -68,8 +88,11 @@ export class CategoriasService {
     dto: RenomearCategoriaDto,
   ): Promise<CategoriaView> {
     const filial = await this.filiais.obter(tenantId, filialId);
+    if (dto.linkAtivo !== undefined) await this.links.exigirLiberacao(tenantId, 'CATEGORIA');
     await this.sequelize.transaction(async (transaction) => {
       const categoria = await this.obterDaFilial(tenantId, filialId, categoriaId, { transaction });
+      // antes do no-op: o link pode ser a única mudança
+      if (dto.linkAtivo !== undefined) await this.definirLink(categoria, dto.linkAtivo, transaction);
       if (categoria.nome === dto.nome) return;
       await categoria.update({ nome: dto.nome }, { transaction });
       this.emitirAposCommit(transaction, tenantId, filialId);
@@ -81,7 +104,8 @@ export class CategoriasService {
       categoriaId,
     );
     if (!linha) throw naoEncontrado();
-    return categoriaView(linha);
+    const links = await this.links.porItens(tenantId, filial, 'CATEGORIA', [categoriaId]);
+    return categoriaView(linha, links.get(categoriaId) ?? null);
   }
 
   /**
@@ -123,6 +147,11 @@ export class CategoriasService {
     });
     if (!categoria) throw naoEncontrado();
     return categoria;
+  }
+
+  private definirLink(categoria: Categoria, ativo: boolean, transaction: Transaction): Promise<void> {
+    const item = { tipo: 'CATEGORIA' as const, id: categoria.id, filialId: categoria.filialId };
+    return this.links.definir(categoria.tenantId, item, ativo, transaction);
   }
 
   private comContagem(

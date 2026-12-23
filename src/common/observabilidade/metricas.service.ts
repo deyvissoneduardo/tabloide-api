@@ -79,6 +79,22 @@ export class MetricasService {
     registers: [this.registro],
   });
 
+  /** RN77: aberturas de link de produto ou de categoria somadas em links_itens. */
+  readonly acessosLinkRegistrados = new Counter({
+    name: 'acessos_link_registrados_total',
+    help: 'Aberturas de link de produto ou categoria gravadas, por tipo',
+    labelNames: ['tipo'],
+    registers: [this.registro],
+  });
+
+  /** A página responde mesmo assim; a contagem daquela abertura se perde. */
+  readonly acessosLinkFalhas = new Counter({
+    name: 'acessos_link_registro_falhas_total',
+    help: 'Aberturas de link não gravadas, por tipo e motivo',
+    labelNames: ['tipo', 'motivo'],
+    registers: [this.registro],
+  });
+
   readonly poolEmUso = new Gauge({
     name: 'db_pool_em_uso',
     help: 'Conexões do pool em uso',
@@ -121,6 +137,14 @@ export class MetricasService {
 
   contarFalhaRegistroCliqueLojaApp(loja: string, motivo: MotivoFalhaRegistroClique): void {
     this.cliquesLojaAppFalhas.inc({ loja, motivo });
+  }
+
+  contarAcessoLinkRegistrado(tipo: string): void {
+    this.acessosLinkRegistrados.inc({ tipo });
+  }
+
+  contarFalhaRegistroAcessoLink(tipo: string, motivo: MotivoFalhaRegistroAcesso): void {
+    this.acessosLinkFalhas.inc({ tipo, motivo });
   }
 
   async texto(): Promise<string> {

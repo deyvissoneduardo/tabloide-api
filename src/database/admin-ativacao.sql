@@ -32,3 +32,23 @@ RETURNING lojista_id, funcionalidades;
 SELECT l.id, l.nome_fantasia, a.funcionalidades
 FROM lojistas l JOIN lojista_ativacoes a ON a.lojista_id = l.id
 WHERE a.funcionalidades @> '{"lojaAndroid": true}' OR a.funcionalidades @> '{"lojaIos": true}';
+
+-- Link e QR Code por produto e por categoria (RN72): só o booleano true libera; || preserva as outras chaves.
+-- Vale no painel ao reabrir a tela e na página pública em até ~90 s.
+
+-- Liberar os dois (para liberar só um, envie só a chave dele)
+UPDATE lojista_ativacoes
+SET funcionalidades = funcionalidades || '{"linkProduto": true, "linkCategoria": true}'::jsonb
+WHERE lojista_id = '<uuid>'
+RETURNING lojista_id, funcionalidades;
+
+-- Retirar só o de categoria (os endereços ficam guardados e voltam iguais)
+UPDATE lojista_ativacoes
+SET funcionalidades = funcionalidades || '{"linkCategoria": false}'::jsonb
+WHERE lojista_id = '<uuid>'
+RETURNING lojista_id, funcionalidades;
+
+-- Quem está liberado
+SELECT l.id, l.nome_fantasia, a.funcionalidades
+FROM lojistas l JOIN lojista_ativacoes a ON a.lojista_id = l.id
+WHERE a.funcionalidades @> '{"linkProduto": true}' OR a.funcionalidades @> '{"linkCategoria": true}';

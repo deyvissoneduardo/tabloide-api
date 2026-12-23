@@ -5,9 +5,11 @@ import { UniqueConstraintError } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { sequelizeFake, transacaoFake } from '../../../../test/helpers/transacao-fake';
 import { ClockService } from '../../../common/clock/clock.service';
+import { AppError } from '../../../common/errors/app.error';
 import { CodigoErro } from '../../../common/errors/codigos-erro';
 import { naoEncontrado } from '../../../common/errors/errors';
 import { FiliaisService } from '../../filiais/services/filiais.service';
+import { LinksService } from '../../links/services/links.service';
 import { Produto } from '../../produtos/models/produto.model';
 import { VigenciaService } from '../../vigencia/services/vigencia.service';
 import { Categoria } from '../models/categoria.model';
@@ -53,6 +55,7 @@ describe('Funcionalidade: CategoriasService', () => {
   const produtoModel = { destroy: jest.fn() };
   const filiais = { obter: jest.fn() };
   const eventos = { emit: jest.fn() };
+  const links = { exigirLiberacao: jest.fn(), definir: jest.fn(), porItens: jest.fn() };
   const clock = { agora: jest.fn() };
   const filialSp = { id: 'f1', tenantId: 't1', fusoHorario: 'America/Sao_Paulo' };
 
@@ -62,6 +65,7 @@ describe('Funcionalidade: CategoriasService', () => {
     t = transacaoFake();
     sequelize = { ...sequelizeFake(t), query: jest.fn().mockResolvedValue([]) };
     filiais.obter.mockResolvedValue(filialSp);
+    links.porItens.mockResolvedValue(new Map());
 
     const modulo = await Test.createTestingModule({
       providers: [
@@ -72,6 +76,7 @@ describe('Funcionalidade: CategoriasService', () => {
         { provide: Sequelize, useValue: sequelize },
         { provide: FiliaisService, useValue: filiais },
         { provide: EventEmitter2, useValue: eventos },
+        { provide: LinksService, useValue: links },
         { provide: ClockService, useValue: clock },
       ],
     }).compile();
@@ -93,6 +98,7 @@ describe('Funcionalidade: CategoriasService', () => {
           podeExcluir: false,
           criadoEm: '2026-10-18T13:02:11.000Z',
           atualizadoEm: '2026-10-18T13:02:11.000Z',
+          link: null,
         });
       });
 
@@ -173,6 +179,7 @@ describe('Funcionalidade: CategoriasService', () => {
         const view = await service.criar('t1', 'f1', { nome: 'Mercearia' });
         expect(categoriaModel.create).toHaveBeenCalledWith(
           expect.objectContaining({ tenantId: 't1', filialId: 'f1', nome: 'Mercearia' }),
+          { transaction: t },
         );
         expect(view).toMatchObject({
           nome: 'Mercearia',
@@ -337,6 +344,55 @@ describe('Funcionalidade: CategoriasService', () => {
         });
         expect(produtoModel.destroy).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('Funcionalidade: link próprio da categoria (RN72, RN73)', () => {
+    const LINK = { codigo: 'p8Rk3mXa', url: 'https://x/f/a/p8Rk3mXa', acessos: 2 };
+    const naoLiberada = () => new AppError(CodigoErro.FUNCIONALIDADE_NAO_LIBERADA);
+    const item = { tipo: 'CATEGORIA', id: 'c1', filialId: 'f1' };
+
+    it('Dado linkAtivo no cadastro, então liga na mesma transação e devolve o link', async () => {
+      categoriaModel.create.mockResolvedValue(umaCategoria());
+      links.porItens.mockResolvedValue(new Map([['c1', LINK]]));
+      const view = await service.criar('t1', 'f1', { nome: 'Bebidas', linkAtivo: true });
+      expect(links.definir).toHaveBeenCalledWith('t1', item, true, t);
+      expect(view.link).toEqual(LINK);
+    });
+
+    it('Dado linkAtivo false no cadastro, então confere a liberação e não cria link', async () => {
+      categoriaModel.create.mockResolvedValue(umaCategoria());
+      await service.criar('t1', 'f1', { nome: 'Bebidas', linkAtivo: false });
+      expect(links.exigirLiberacao).toHaveBeenCalledWith('t1', 'CATEGORIA');
+      expect(links.definir).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])('Dado linkAtivo %s sem liberação, então nada é gravado', async (linkAtivo) => {
+      links.exigirLiberacao.mockRejectedValue(naoLiberada());
+      const esperado = { codigo: CodigoErro.FUNCIONALIDADE_NAO_LIBERADA };
+      await expect(service.criar('t1', 'f1', { nome: 'B', linkAtivo })).rejects.toMatchObject(esperado);
+      await expect(service.renomear('t1', 'f1', 'c1', { nome: 'B', linkAtivo })).rejects.toMatchObject(
+        esperado,
+      );
+      expect(sequelize.transaction).not.toHaveBeenCalled();
+    });
+
+    it('Dado o mesmo nome e linkAtivo diferente, então o link é gravado e o nome não', async () => {
+      const categoria = umaCategoria();
+      categoriaModel.findOne.mockResolvedValue(categoria);
+      sequelize.query.mockResolvedValue([linha()]);
+      await service.renomear('t1', 'f1', 'c1', { nome: 'Bebidas', linkAtivo: false });
+      expect(links.definir).toHaveBeenCalledWith('t1', item, false, t);
+      expect(categoria.update).not.toHaveBeenCalled();
+    });
+
+    it('E a lista busca os links de todas numa chamada só', async () => {
+      sequelize.query.mockResolvedValue([linha(), linha({ id: 'c2', nome: 'Limpeza' })]);
+      links.porItens.mockResolvedValue(new Map([['c2', LINK]]));
+      const lista = await service.listar('t1', 'f1');
+      expect(links.porItens).toHaveBeenCalledTimes(1);
+      expect(links.porItens).toHaveBeenCalledWith('t1', filialSp, 'CATEGORIA', ['c1', 'c2']);
+      expect(lista.map((c) => c.link)).toEqual([null, LINK]);
     });
   });
 });

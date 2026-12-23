@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { AuditoriaModule } from '../auditoria/auditoria.module';
+import { LojistasModule } from '../lojistas/lojistas.module';
 import { VigenciaModule } from '../vigencia/vigencia.module';
 import { ExclusaoEmCascataFilialRegistry } from './cascata/exclusao-em-cascata-filial.registry';
 import { FiliaisController } from './controllers/filiais.controller';
@@ -11,7 +12,12 @@ import { GERADOR_CODIGO_PUBLICO, NanoidGeradorCodigoPublico } from './services/g
 import { QrCodeService } from './services/qrcode.service';
 
 @Module({
-  imports: [SequelizeModule.forFeature([Filial, FilialEndereco]), AuditoriaModule, VigenciaModule],
+  imports: [
+    SequelizeModule.forFeature([Filial, FilialEndereco]),
+    AuditoriaModule,
+    VigenciaModule,
+    LojistasModule,
+  ],
   controllers: [FiliaisController],
   providers: [
     FiliaisService,
@@ -21,6 +27,8 @@ import { QrCodeService } from './services/qrcode.service';
   ],
   exports: [
     FiliaisService,
+    QrCodeService,
+    GERADOR_CODIGO_PUBLICO,
     ExclusaoEmCascataFilialRegistry,
     SequelizeModule,
     AuditoriaModule,

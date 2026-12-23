@@ -29,8 +29,12 @@ describe('Funcionalidade: Caminho imutável de mídia', () => {
 });
 
 describe('Funcionalidade: MidiaService', () => {
-  const processor = { processar: jest.fn() };
-  const storage = { salvar: jest.fn(), urlPublica: jest.fn((c: string) => `https://cdn/${c}`) };
+  const processor = { processar: jest.fn(), paraPng: jest.fn() };
+  const storage = {
+    salvar: jest.fn(),
+    ler: jest.fn(),
+    urlPublica: jest.fn((c: string) => `https://cdn/${c}`),
+  };
   const limites = { maxImagemBytes: jest.fn() };
   const pdf = { processar: jest.fn() };
   const config = { maxPdfBytes: 2 * 1024 * 1024 };
@@ -50,6 +54,16 @@ describe('Funcionalidade: MidiaService', () => {
   };
 
   beforeEach(() => jest.clearAllMocks());
+
+  describe('Cenário: ler uma mídia gravada em PNG (RN78)', () => {
+    it('Então lê do storage e converte com o lado máximo', async () => {
+      storage.ler.mockResolvedValue(Buffer.from('webp'));
+      processor.paraPng.mockResolvedValue(Buffer.from('png'));
+      expect(await service.lerComoPng('t1/logo/a.webp', 512)).toEqual(Buffer.from('png'));
+      expect(storage.ler).toHaveBeenCalledWith('t1/logo/a.webp');
+      expect(processor.paraPng).toHaveBeenCalledWith(Buffer.from('webp'), 512);
+    });
+  });
 
   describe('Cenário: salvar delega ao StoragePort e devolve o caminho', () => {
     it('Então salva no caminho do tenant e perfil e devolve o mesmo caminho', async () => {

@@ -18,6 +18,20 @@ Todas as mudanças relevantes da API do Tabloide Digital. O formato segue o
   - **Nova rota `POST /v1/publico/filiais/:codigo/cliques-loja-app/:loja`**, com as
     mesmas regras do clique no WhatsApp.
   - **Painel de acessos:** ganha `cliquesLojasApp`, com o total de cada loja liberada.
+- **Link e QR Code por produto e por categoria (RN72–RN83).**
+  - **Liberação:** por lojista, direto no banco, em `lojista_ativacoes.funcionalidades`
+    (`linkProduto`, `linkCategoria`). Nova rota `GET /v1/painel/lojista/funcionalidades`.
+  - **Cadastro:** produto e categoria aceitam `linkAtivo` e devolvem
+    `link { codigo, url, acessos }`. O endereço nunca muda.
+  - **QR Code e etiqueta:** `GET /v1/painel/filiais/:filialId/links/:codigo/qrcode` (SVG ou
+    PNG) e `.../etiqueta` (PDF A6, com preço opcional).
+  - **Página QR Codes:** `GET` e `PATCH /v1/painel/filiais/:filialId/links` listam e ligam
+    ou desligam um item, a filial ou todos.
+  - **Filial:** ganha `qrCodeAtivo`. Desligada, a página pública e os links dela
+    respondem 404.
+  - **Página pública:** aceita `?link=<código>` e devolve `link` com o item, ou
+    `disponivel: false` se ele estiver fora do ar.
+  - **Migrations:** `links_itens` e `filiais.qrcode_ativo`.
 
 ## [1.1.0] - 2026-12-09
 

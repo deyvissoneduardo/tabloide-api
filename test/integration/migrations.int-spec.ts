@@ -372,8 +372,8 @@ describe('Funcionalidade: Migrations', () => {
         `SELECT 1 FROM information_schema.columns WHERE table_name = 'lojistas' AND column_name = 'termos_versao'`,
       );
       expect(coluna).toEqual([]);
-      // as 2 de LGPD e, posteriores, as 2 de WhatsApp (RN62–RN66) e a das lojas de aplicativos (RN70)
-      await expect(banco.migrador.up()).resolves.toHaveLength(5);
+      // as 2 de LGPD e, posteriores, as 2 de WhatsApp (RN62–RN66), a das lojas (RN70) e as 2 de links (RN72–RN83)
+      await expect(banco.migrador.up()).resolves.toHaveLength(7);
     });
   });
 
@@ -381,6 +381,9 @@ describe('Funcionalidade: Migrations', () => {
     const MIGRATION_FILIAIS = '20261208000000-adicionar-whatsapp-filiais.js';
     const MIGRATION_CLIQUES = '20261208000100-adicionar-cliques-whatsapp-acessos-filial.js';
     const MIGRATION_LOJAS_APP = '20261222000000-adicionar-cliques-lojas-app-acessos-filial.js';
+
+    const MIGRATION_LINKS = '20261222000100-criar-links-itens.js';
+    const MIGRATION_QRCODE = '20261222000200-adicionar-qrcode-ativo-filiais.js';
 
     const colunas = async (tabela: string, nomes: string[]) => {
       const [linhas] = await sql(
@@ -481,6 +484,8 @@ describe('Funcionalidade: Migrations', () => {
           expect.objectContaining({ name: MIGRATION_FILIAIS }),
           expect.objectContaining({ name: MIGRATION_CLIQUES }),
           expect.objectContaining({ name: MIGRATION_LOJAS_APP }),
+          expect.objectContaining({ name: MIGRATION_LINKS }),
+          expect.objectContaining({ name: MIGRATION_QRCODE }),
         ]);
         expect(await colunas('filiais', ['whatsapp', 'whatsapp_mensagem'])).toHaveLength(2);
       });
@@ -554,6 +559,8 @@ describe('Funcionalidade: Migrations', () => {
         await expect(banco.migrador.up()).resolves.toEqual([
           expect.objectContaining({ name: MIGRATION_CLIQUES }),
           expect.objectContaining({ name: MIGRATION_LOJAS_APP }),
+          expect.objectContaining({ name: MIGRATION_LINKS }),
+          expect.objectContaining({ name: MIGRATION_QRCODE }),
         ]);
         expect(await colunas('acessos_filial', ['cliques_whatsapp'])).toHaveLength(1);
       });
@@ -620,9 +627,75 @@ describe('Funcionalidade: Migrations', () => {
         );
         await expect(banco.migrador.up()).resolves.toEqual([
           expect.objectContaining({ name: MIGRATION_LOJAS_APP }),
+          expect.objectContaining({ name: MIGRATION_LINKS }),
+          expect.objectContaining({ name: MIGRATION_QRCODE }),
         ]);
         expect(await colunas('acessos_filial', COLUNAS)).toHaveLength(2);
       });
+    });
+  });
+
+  describe('Funcionalidade: links de produto e categoria e QR Code da filial (RN72–RN83)', () => {
+    const LINKS = '20261222000100-criar-links-itens.js';
+    const ID = '018f0000-0000-7000-8000-00000000000';
+    const semear = () =>
+      sql(`
+        INSERT INTO lojistas (id, nome_fantasia, nome_responsavel, email, senha_hash, whatsapp)
+          VALUES ('${ID}1', 'M', 'R', 'a@x.com', 'h', '+5511987654321');
+        INSERT INTO filiais (id, tenant_id, nome, codigo_publico) VALUES ('${ID}2', '${ID}1', 'F', 'abcd2345');
+        INSERT INTO categorias (id, tenant_id, filial_id, nome, nome_normalizado)
+          VALUES ('${ID}3', '${ID}1', '${ID}2', 'C', 'c');
+        INSERT INTO produtos (id, tenant_id, filial_id, categoria_id, nome, nome_normalizado,
+                              preco_promocional_centavos, data_inicio)
+          VALUES ('${ID}4', '${ID}1', '${ID}2', '${ID}3', 'P', 'p', 100, '2026-12-22');`);
+    const inserirLink = (codigo: string, produto: string | null, categoria: string | null, acessos = 0) =>
+      sql(
+        `INSERT INTO links_itens (codigo, tenant_id, filial_id, produto_id, categoria_id, acessos)
+         VALUES (:codigo, '${ID}1', '${ID}2', :produto, :categoria, :acessos)`,
+        { codigo, produto, categoria, acessos },
+      );
+
+    it('Então links_itens tem RLS ligado e filiais.qrcode_ativo nasce true', async () => {
+      await semear();
+      const [tabela] = await sql(`SELECT relrowsecurity FROM pg_class WHERE relname = 'links_itens'`);
+      expect(tabela).toEqual([{ relrowsecurity: true }]);
+      const [filial] = await sql('SELECT qrcode_ativo FROM filiais');
+      expect(filial).toEqual([{ qrcode_ativo: true }]);
+    });
+
+    it('E o banco recusa alvo duplo ou ausente, código fora do formato, total negativo e item repetido', async () => {
+      await semear();
+      const [P, C] = [`${ID}4`, `${ID}3`];
+      const recusa = (code: string, constraint: string) => ({ parent: { code, constraint } });
+      await expect(inserirLink('w4Tn9cHb', P, C)).rejects.toMatchObject(
+        recusa('23514', 'links_itens_um_alvo_ck'),
+      );
+      await expect(inserirLink('w4Tn9cHb', null, null)).rejects.toMatchObject(
+        recusa('23514', 'links_itens_um_alvo_ck'),
+      );
+      await expect(inserirLink('w4Tn9cH0', P, null)).rejects.toMatchObject(
+        recusa('23514', 'links_itens_codigo_formato_ck'),
+      );
+      await expect(inserirLink('w4Tn9cHb', P, null, -1)).rejects.toMatchObject(
+        recusa('23514', 'links_itens_acessos_ck'),
+      );
+      await inserirLink('w4Tn9cHb', P, null);
+      await expect(inserirLink('w4Tn9cHc', P, null)).rejects.toMatchObject(
+        recusa('23505', 'links_itens_produto_uk'),
+      );
+      await expect(inserirLink('w4Tn9cHb', null, C)).rejects.toMatchObject(
+        recusa('23505', 'links_itens_pkey'),
+      );
+    });
+
+    it('E o undo remove a tabela e a coluna, e o up de novo funciona', async () => {
+      await banco.migrador.down({ to: LINKS });
+      const [restos] = await sql(
+        `SELECT table_name FROM information_schema.columns WHERE table_schema = 'public'
+         AND (table_name = 'links_itens' OR (table_name = 'filiais' AND column_name = 'qrcode_ativo'))`,
+      );
+      expect(restos).toEqual([]);
+      await expect(banco.migrador.up()).resolves.toHaveLength(2);
     });
   });
 
