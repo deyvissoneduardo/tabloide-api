@@ -69,8 +69,8 @@ describe('Funcionalidade: Trocar e remover foto do produto', () => {
       const produto = umProduto();
       produtos.obterEditavel.mockResolvedValue(produto);
       const view = await substituir();
-      expect(produtos.obterEditavel).toHaveBeenNthCalledWith(1, 't1', 'f1', 'p1', HOJE);
-      expect(produtos.obterEditavel).toHaveBeenNthCalledWith(2, 't1', 'f1', 'p1', HOJE, t);
+      expect(produtos.obterEditavel).toHaveBeenNthCalledWith(1, 't1', 'f1', 'p1');
+      expect(produtos.obterEditavel).toHaveBeenNthCalledWith(2, 't1', 'f1', 'p1', t);
       expect(midia.processar).toHaveBeenCalledWith('t1', Buffer.from('img'), 'produto');
       expect(midia.salvar).toHaveBeenCalledWith('t1', 'produto', IMAGEM);
       expect(produto.update).toHaveBeenCalledWith({ fotoPath: 't1/produto/nova.webp' }, { transaction: t });
@@ -87,7 +87,7 @@ describe('Funcionalidade: Trocar e remover foto do produto', () => {
 
   describe('Cenário: produto vencido, excluído ou de outro tenant', () => {
     it.each([
-      ['vencido ou excluído', naoEditavel, CodigoErro.ITEM_NAO_EDITAVEL],
+      ['excluído', naoEditavel, CodigoErro.ITEM_NAO_EDITAVEL],
       ['de outro tenant', naoEncontrado, CodigoErro.RECURSO_NAO_ENCONTRADO],
     ])('Quando %s, então o erro sai antes de processar a imagem', async (_nome, erro, codigo) => {
       produtos.obterEditavel.mockRejectedValue(erro());
@@ -116,7 +116,7 @@ describe('Funcionalidade: Trocar e remover foto do produto', () => {
       const produto = umProduto();
       produtos.obterEditavel.mockResolvedValue(produto);
       const view = await service.remover('t1', 'f1', 'p1');
-      expect(produtos.obterEditavel).toHaveBeenCalledWith('t1', 'f1', 'p1', HOJE, t);
+      expect(produtos.obterEditavel).toHaveBeenCalledWith('t1', 'f1', 'p1', t);
       expect(produto.update).toHaveBeenCalledWith({ fotoPath: null }, { transaction: t });
       expect(view.urlFoto).toBeNull();
       expect(eventos.emit).toHaveBeenCalledWith(EVENTO, { tenantId: 't1', filialId: 'f1' });

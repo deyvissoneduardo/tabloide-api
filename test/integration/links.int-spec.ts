@@ -170,11 +170,10 @@ describe('Funcionalidade: link e QR Code por produto e por categoria (RN72–RN8
       expect(new Set(categorias.map((l) => l.codigo)).size).toBe(1);
     });
 
-    it('E produto vencido não é editado pelo cadastro (RN26)', async () => {
+    it('E produto vencido reativado volta ao ar com o mesmo link (RN26)', async () => {
       const id = await vencidoComLink('w4Tn9cHb');
-      expect((await patch(`/produtos/${id}`, { linkAtivo: false }).expect(409)).body.erro.codigo).toBe(
-        'ITEM_NAO_EDITAVEL',
-      );
+      const r = await patch(`/produtos/${id}`, { dataLimite: '2026-10-30' }).expect(200);
+      expect(r.body).toMatchObject({ situacao: 'VIGENTE', link: { codigo: 'w4Tn9cHb' } });
     });
   });
 

@@ -277,7 +277,7 @@ describe('Funcionalidade: Categorias e produtos no banco real', () => {
       expect(await contar()).toBe(antes);
     });
 
-    it('Cenário: trocar de categoria, editar vencido e excluir', async () => {
+    it('Cenário: trocar de categoria, editar e reativar vencido, e excluir (RN26)', async () => {
       const outra = await criarCategoria(app, lojista.token, filial.id, 'Mercearia');
       const { id } = await criarProduto(app, lojista.token, filial.id, categoria.id);
       const r = await app
@@ -289,13 +289,21 @@ describe('Funcionalidade: Categorias e produtos no banco real', () => {
       expect(r.body.categoria).toEqual({ id: outra.id, nome: 'Mercearia' });
 
       const vencido = await inserir({ inicio: '2026-10-01', limite: '2026-10-17' });
-      const e = await app.http().patch(`${base()}/produtos/${vencido}`).set(auth()).send({ nome: 'X' });
-      expect(e.status).toBe(409);
-      expect(e.body.erro.codigo).toBe('ITEM_NAO_EDITAVEL');
+      const editar = (corpo: object) =>
+        app.http().patch(`${base()}/produtos/${vencido}`).set(auth()).send(corpo);
+      const semDatas = await editar({ nome: 'X' }).expect(200);
+      expect(semDatas.body).toMatchObject({ nome: 'X', situacao: 'VENCIDO', editavel: true });
+      const vigente = await editar({ dataLimite: '2026-10-30' }).expect(200);
+      expect(vigente.body).toMatchObject({
+        situacao: 'VIGENTE',
+        dataInicio: '2026-10-18',
+        dataLimite: '2026-10-30',
+      });
 
       await app.http().delete(`${base()}/produtos/${vencido}`).set(auth()).expect(204);
       const d = await app.http().delete(`${base()}/produtos/${vencido}`).set(auth());
       expect(d.status).toBe(409);
+      expect((await editar({ nome: 'Y' }).expect(409)).body.erro.codigo).toBe('ITEM_NAO_EDITAVEL');
       const obtido = await app.http().get(`${base()}/produtos/${vencido}`).set(auth()).expect(200);
       expect(obtido.body).toMatchObject({ situacao: 'EXCLUIDO', editavel: false });
       expect(obtido.body.excluidoEm).not.toBeNull();

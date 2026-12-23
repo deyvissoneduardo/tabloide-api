@@ -23,7 +23,6 @@ import { MidiaService } from '../../midia/services/midia.service';
 import { filtroSituacao } from '../../vigencia/consultas/filtro-situacao';
 import { validarCriacao } from '../../vigencia/domain/datas';
 import { validarEdicaoDeDatas } from '../../vigencia/domain/edicao';
-import { calcularSituacao } from '../../vigencia/domain/situacao';
 import { valorOuErro } from '../../vigencia/domain/valor-ou-erro';
 import { VigenciaService } from '../../vigencia/services/vigencia.service';
 import { validarPrecos } from '../domain/validar-precos';
@@ -202,7 +201,7 @@ export class ProdutosService {
   }
 
   /**
-   * RN26: só vigente ou agendado; o início de um vigente não muda. RN21 vale sobre os valores
+   * RN26: o início de um vigente não muda; mudar as datas de um vencido o reativa. RN21 vale sobre os valores
    * resultantes. Preço e datas alterados são auditados (RNF07). Sem mudança real: no-op.
    */
   async editar(tenantId: string, filialId: string, id: string, dto: EditarProdutoDto): Promise<ProdutoView> {
@@ -213,7 +212,7 @@ export class ProdutosService {
       // filial antes do produto, como na exclusão da filial: a FK do link pediria este lock depois (deadlock)
       if (dto.linkAtivo !== undefined)
         await this.filiais.obter(tenantId, filialId, { transaction, lock: transaction.LOCK.KEY_SHARE });
-      const produto = await this.obterEditavel(tenantId, filialId, id, hoje, transaction);
+      const produto = await this.obterEditavel(tenantId, filialId, id, transaction);
       const antes = valoresEditaveis(produto);
       const depois: ValoresEditaveis = { ...antes };
       for (const campo of CAMPOS_EDITAVEIS) {
@@ -226,6 +225,7 @@ export class ProdutosService {
             { dataInicio: produto.dataInicio, dataLimite: produto.dataLimite, deletedAt: null },
             { dataInicio: dto.dataInicio, dataLimite: dto.dataLimite },
             hoje,
+            { permiteReativar: true },
           ),
         );
         depois.dataInicio = periodo.inicio;
@@ -268,8 +268,8 @@ export class ProdutosService {
   }
 
   /**
-   * Exclusão lógica em qualquer situação ativa ou vencida (RN25): RN26 só proíbe editar ou
-   * reativar. Já excluído: ITEM_NAO_EDITAVEL. Sem auditoria: o deleted_at é o registro.
+   * Exclusão lógica em qualquer situação ativa ou vencida (RN25): a RN26 só proíbe editar
+   * ou reativar os excluídos. Já excluído: ITEM_NAO_EDITAVEL. Sem auditoria: o deleted_at é o registro.
    */
   async excluir(tenantId: string, filialId: string, id: string): Promise<void> {
     await this.sequelize.transaction(async (transaction) => {
@@ -288,14 +288,13 @@ export class ProdutosService {
   }
 
   /**
-   * Produto da filial que ainda pode ser alterado (vigente ou agendado). Com transação, trava a
+   * Produto da filial que ainda pode ser alterado (não excluído). Com transação, trava a
    * linha; sem ela, é a leitura prévia barata da troca de foto.
    */
   async obterEditavel(
     tenantId: string,
     filialId: string,
     id: string,
-    hoje: DataISO,
     transaction?: Transaction,
   ): Promise<Produto> {
     const produto = await this.produtoModel.findOne({
@@ -304,18 +303,10 @@ export class ProdutosService {
       ...(transaction ? { transaction, lock: transaction.LOCK.UPDATE } : {}),
     });
     if (!produto) throw naoEncontrado();
-    const situacao = calcularSituacao(
-      {
-        dataInicio: produto.dataInicio,
-        dataLimite: produto.dataLimite,
-        deletedAt: produto.deletedAt ?? null,
-      },
-      hoje,
-    );
-    if (situacao !== 'AGENDADO' && situacao !== 'VIGENTE') {
+    if (produto.deletedAt) {
       throw new AppError(
         CodigoErro.ITEM_NAO_EDITAVEL,
-        'Produtos vencidos ou excluídos não podem ser editados. Cadastre um novo produto.',
+        'Produtos excluídos não podem ser editados. Cadastre um novo produto.',
       );
     }
     return produto;
