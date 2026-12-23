@@ -17,6 +17,8 @@ import { AuditoriaService, CAMPOS_AUDITADOS } from '../../auditoria/services/aud
 import { Categoria } from '../../categorias/models/categoria.model';
 import { CategoriasService } from '../../categorias/services/categorias.service';
 import { FiliaisService } from '../../filiais/services/filiais.service';
+import { LinksService } from '../../links/services/links.service';
+import type { LinkView } from '../../links/views/link.view';
 import { MidiaService } from '../../midia/services/midia.service';
 import { filtroSituacao } from '../../vigencia/consultas/filtro-situacao';
 import { validarCriacao } from '../../vigencia/domain/datas';
@@ -43,6 +45,9 @@ const CAMPOS_EDITAVEIS = [
   'dataLimite',
 ] as const;
 
+/** Da filial, o que a view precisa: o código entra no endereço do link. */
+type FilialDaView = { codigoPublico: string };
+
 type CampoEditavel = (typeof CAMPOS_EDITAVEIS)[number];
 type ValoresEditaveis = Pick<AtributosProduto, CampoEditavel>;
 
@@ -64,6 +69,7 @@ export class ProdutosService {
     private readonly auditoria: AuditoriaService,
     @Inject(VERIFICADOR_LIMITES) private readonly limites: VerificadorLimites,
     private readonly eventos: EventEmitter2,
+    private readonly links: LinksService,
   ) {}
 
   /** Ordem alfabética pt-BR estável (D4.2); busca sem acento com os curingas escapados. */
@@ -94,8 +100,14 @@ export class ProdutosService {
       limit: query.porPagina,
       offset: (query.pagina - 1) * query.porPagina,
     });
+    const links = await this.links.porItens(
+      tenantId,
+      filial,
+      'PRODUTO',
+      rows.map((p) => p.id),
+    );
     return {
-      itens: rows.map((p) => this.view(p, p.categoria!, hoje)),
+      itens: rows.map((p) => this.view(p, p.categoria!, hoje, links.get(p.id))),
       total: count,
       pagina: query.pagina,
       porPagina: query.porPagina,
@@ -111,7 +123,12 @@ export class ProdutosService {
       include: [incluirCategoria()],
     });
     if (!produto) throw naoEncontrado();
-    return this.view(produto, produto.categoria!, this.vigencia.hojeDaFilial(filial));
+    return this.view(
+      produto,
+      produto.categoria!,
+      this.vigencia.hojeDaFilial(filial),
+      await this.linkDe(produto, filial),
+    );
   }
 
   /**
@@ -127,6 +144,8 @@ export class ProdutosService {
     const periodo = valorOuErro(
       validarCriacao({ dataInicio: dto.dataInicio, dataLimite: dto.dataLimite ?? null }, hoje),
     );
+
+    if (dto.linkAtivo !== undefined) await this.links.exigirLiberacao(tenantId, 'PRODUTO');
 
     let fotoPath: string | null = null;
     if (foto) {
@@ -172,8 +191,9 @@ export class ProdutosService {
           CAMPOS_AUDITADOS.PRODUTO,
           { transaction },
         );
+        if (dto.linkAtivo) await this.definirLink(produto, true, transaction);
         this.emitirAposCommit(transaction, tenantId, filialId);
-        return this.view(produto, categoria, hoje);
+        return this.view(produto, categoria, hoje, await this.linkDe(produto, filial, transaction));
       });
     } catch (err) {
       this.registrarOrfao(fotoPath, tenantId, err);
@@ -188,7 +208,11 @@ export class ProdutosService {
   async editar(tenantId: string, filialId: string, id: string, dto: EditarProdutoDto): Promise<ProdutoView> {
     const filial = await this.filiais.obter(tenantId, filialId);
     const hoje = this.vigencia.hojeDaFilial(filial);
+    if (dto.linkAtivo !== undefined) await this.links.exigirLiberacao(tenantId, 'PRODUTO');
     return this.sequelize.transaction(async (transaction) => {
+      // filial antes do produto, como na exclusão da filial: a FK do link pediria este lock depois (deadlock)
+      if (dto.linkAtivo !== undefined)
+        await this.filiais.obter(tenantId, filialId, { transaction, lock: transaction.LOCK.KEY_SHARE });
       const produto = await this.obterEditavel(tenantId, filialId, id, hoje, transaction);
       const antes = valoresEditaveis(produto);
       const depois: ValoresEditaveis = { ...antes };
@@ -217,10 +241,13 @@ export class ProdutosService {
         });
       }
 
+      // antes do no-op: o link pode ser a única mudança; não é auditado nem fica no cache da página
+      if (dto.linkAtivo !== undefined) await this.definirLink(produto, dto.linkAtivo, transaction);
+
       const mudancas = Object.fromEntries(
         CAMPOS_EDITAVEIS.filter((c) => depois[c] !== antes[c]).map((c) => [c, depois[c]]),
       ) as Partial<ValoresEditaveis>;
-      if (Object.keys(mudancas).length === 0) return this.paraView(produto, hoje, transaction);
+      if (Object.keys(mudancas).length === 0) return this.paraView(produto, filial, hoje, transaction);
 
       // T6/RN45: a posição era relativa à categoria antiga; não é auditada
       await produto.update(categoria ? { ...mudancas, posicao: null } : mudancas, { transaction });
@@ -234,7 +261,9 @@ export class ProdutosService {
         { transaction },
       );
       this.emitirAposCommit(transaction, tenantId, filialId);
-      return categoria ? this.view(produto, categoria, hoje) : this.paraView(produto, hoje, transaction);
+      return categoria
+        ? this.view(produto, categoria, hoje, await this.linkDe(produto, filial, transaction))
+        : this.paraView(produto, filial, hoje, transaction);
     });
   }
 
@@ -293,7 +322,12 @@ export class ProdutosService {
   }
 
   /** View com o nome da categoria atual (que pode ter sido excluída, no caso de produto excluído). */
-  async paraView(produto: Produto, hoje: DataISO, transaction?: Transaction): Promise<ProdutoView> {
+  async paraView(
+    produto: Produto,
+    filial: FilialDaView,
+    hoje: DataISO,
+    transaction?: Transaction,
+  ): Promise<ProdutoView> {
     const categoria = await this.categoriaModel.findOne({
       where: { id: produto.categoriaId, tenantId: produto.tenantId },
       attributes: ['id', 'nome'],
@@ -301,11 +335,30 @@ export class ProdutosService {
       transaction,
     });
     if (!categoria) throw naoEncontrado();
-    return this.view(produto, categoria, hoje);
+    return this.view(produto, categoria, hoje, await this.linkDe(produto, filial, transaction));
   }
 
-  private view(produto: Produto, categoria: { id: string; nome: string }, hoje: DataISO): ProdutoView {
-    return produtoView(produto, categoria, hoje, this.midia.urlPublica(produto.fotoPath));
+  private view(
+    produto: Produto,
+    categoria: { id: string; nome: string },
+    hoje: DataISO,
+    link: LinkView | undefined,
+  ): ProdutoView {
+    return produtoView(produto, categoria, hoje, this.midia.urlPublica(produto.fotoPath), link ?? null);
+  }
+
+  private async linkDe(
+    produto: Produto,
+    filial: FilialDaView,
+    transaction?: Transaction,
+  ): Promise<LinkView | undefined> {
+    const links = await this.links.porItens(produto.tenantId, filial, 'PRODUTO', [produto.id], transaction);
+    return links.get(produto.id);
+  }
+
+  private definirLink(produto: Produto, ativo: boolean, transaction: Transaction): Promise<void> {
+    const item = { tipo: 'PRODUTO' as const, id: produto.id, filialId: produto.filialId };
+    return this.links.definir(produto.tenantId, item, ativo, transaction);
   }
 
   private emitirAposCommit(transaction: Transaction, tenantId: string, filialId: string): void {

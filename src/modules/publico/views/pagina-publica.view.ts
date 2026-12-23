@@ -3,7 +3,14 @@ import { ApiDataISO } from '../../../common/swagger/data-iso.decorator';
 import type { DataISO } from '../../../common/utils/date-only';
 import { mensagemWhatsappEfetiva, numeroParaWaMe } from '../../filiais/domain/whatsapp-filial';
 import { EnderecoFilialView, enderecoView } from '../../filiais/views/filial.view';
-import type { AparenciaDaPagina, PaginaPublica, ProdutoRow } from '../domain/montar-pagina';
+import { TIPOS_LINK, type TipoLink } from '../../links/domain/tipo-link';
+import type { LinkDaPagina } from '../domain/montar-link';
+import type {
+  AparenciaDaPagina,
+  CategoriaDaPagina,
+  PaginaPublica,
+  ProdutoRow,
+} from '../domain/montar-pagina';
 
 export class ProdutoPublicoJson {
   nome!: string;
@@ -114,6 +121,15 @@ export class EstruturaPublicaJson {
   categorias!: CategoriaPublicaJson[];
 }
 
+/** RN74/RN75: o item do link aberto. Fora do ar, sem motivo nem nome. */
+export class LinkPublicoJson {
+  @ApiProperty({ enum: TIPOS_LINK })
+  tipo!: TipoLink;
+  disponivel!: boolean;
+  /** Só com disponivel = true. Produto: 1 categoria com 1 produto. */
+  categorias?: CategoriaPublicaJson[];
+}
+
 export class PaginaPublicaJson {
   lojista!: LojistaPublicoJson;
   /** RN44: a escolha da filial; a API já aplicou a regra em panfleto e estrutura. */
@@ -128,6 +144,8 @@ export class PaginaPublicaJson {
   @ApiDataISO()
   hoje!: DataISO;
   geradoEm?: string;
+  /** Só com ?link de um link ligado e liberado desta filial (RN74–RN76). */
+  link?: LinkPublicoJson;
 }
 
 type UrlPublica = (caminho: string) => string;
@@ -147,6 +165,14 @@ function produtoJson(p: ProdutoRow, url: UrlPublica): ProdutoPublicoJson {
     ...seHouver('fotoUrl', p.fotoPath === null ? null : url(p.fotoPath)),
     ...seHouver('validoAte', p.dataLimite),
   };
+}
+
+const categoriasJson = (categorias: CategoriaDaPagina[], url: UrlPublica): CategoriaPublicaJson[] =>
+  categorias.map((c) => ({ nome: c.nome, produtos: c.produtos.map((p) => produtoJson(p, url)) }));
+
+export function linkPublicoView(link: LinkDaPagina, url: UrlPublica): LinkPublicoJson {
+  if (!link.disponivel) return { tipo: link.tipo, disponivel: false };
+  return { tipo: link.tipo, disponivel: true, categorias: categoriasJson(link.categorias, url) };
 }
 
 function aparenciaJson(aparencia: AparenciaDaPagina, url: UrlPublica): AparenciaPublicaJson {
@@ -211,10 +237,7 @@ export function paginaPublicaView(
       ...seHouver('validoAte', panfleto.dataLimite),
     },
     estrutura: {
-      categorias: pagina.categorias.map((c) => ({
-        nome: c.nome,
-        produtos: c.produtos.map((p) => produtoJson(p, url)),
-      })),
+      categorias: categoriasJson(pagina.categorias, url),
     },
     aparencia: aparenciaJson(pagina.aparencia, url),
     hoje,

@@ -24,6 +24,7 @@ const bancosConferidos = new WeakSet<Sequelize>();
 export const TABELAS = [
   'registros_acesso_painel',
   'acessos_filial',
+  'links_itens',
   'lojista_limites',
   'produtos',
   'categorias',

@@ -47,3 +47,6 @@ export const InteiroDeFormulario = () => seTexto((v) => (/^-?\d+$/.test(v.trim()
 
 /** Cor em maiúsculas, como exige COR_HEX; null segue como null (volta ao padrão). */
 export const CorMaiuscula = () => seTexto((v) => v.trim().toUpperCase());
+
+/** Multipart só tem texto: "true" e "false" viram booleano; o resto segue como veio e cai no @IsBoolean. */
+export const BooleanoDeFormulario = () => seTexto((v) => (v === 'true' ? true : v === 'false' ? false : v));

@@ -1,10 +1,21 @@
 import { Transform } from 'class-transformer';
-import { IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Max,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 import { ApiDataISO } from '../../../common/swagger/data-iso.decorator';
 import { CENTAVOS_MAXIMO } from '../../../common/utils/money';
 import type { DataISO } from '../../../common/utils/date-only';
 import { IsDataISO } from '../../../common/validators/is-data-iso.validator';
 import {
+  BooleanoDeFormulario,
   InteiroDeFormulario,
   NormalizarEspacos,
   TextoOpcional,
@@ -68,4 +79,10 @@ export class CriarProdutoDto {
   @IsDataISO()
   @ApiDataISO({ obrigatorio: false })
   dataLimite?: DataISO;
+
+  /** RN73: link e QR Code próprios; ausente = desligado. Exige a liberação, até com false (RN72). */
+  @ValidateIf((o: CriarProdutoDto) => o.linkAtivo !== undefined)
+  @BooleanoDeFormulario()
+  @IsBoolean({ message: 'linkAtivo deve ser true ou false.' })
+  linkAtivo?: boolean;
 }

@@ -27,13 +27,12 @@ export class QrCodeService {
   }
 
   /** Calculado sem gerar a imagem: o controller responde 304 antes de qualquer trabalho. */
-  etag(codigoPublico: string, formato: FormatoQrCode, tamanho: number): string {
-    const chave = [codigoPublico, formato, tamanho, this.config.publicBaseUrl].join('|');
+  etag(url: string, formato: FormatoQrCode, tamanho: number): string {
+    const chave = [url, formato, tamanho].join('|');
     return `W/"${createHash('sha1').update(chave).digest('hex')}"`;
   }
 
-  async gerar(codigoPublico: string, formato: FormatoQrCode, tamanho: number): Promise<QrCodeGerado> {
-    const url = this.urlPublica(codigoPublico);
+  async gerar(url: string, formato: FormatoQrCode, tamanho: number): Promise<QrCodeGerado> {
     if (formato === 'png') {
       const opcoes: QRCodeRenderersOptions = { ...OPCOES_QR, width: tamanho };
       return { conteudo: await QRCode.toBuffer(url, { ...opcoes, type: 'png' }), contentType: 'image/png' };

@@ -169,4 +169,19 @@ describe('Funcionalidade: Processar imagem enviada (RNF02, RNF05)', () => {
       expect(maximo).toBe(2);
     });
   });
+
+  describe('Cenário: imagem já processada em PNG, para a etiqueta (RN78)', () => {
+    it.each([
+      ['maior que o lado, reduz sem distorcer', 600, 200, 300, 100],
+      ['menor que o lado, não amplia', 120, 40, 120, 40],
+    ])('Dado um WebP %s', async (_nome, largura, altura, larguraFinal, alturaFinal) => {
+      const { conteudo } = await processador().processar(await imagens.png(largura, altura), 'produto');
+      expect(ehWebp(conteudo)).toBe(true);
+      expect(await sharp(await processador().paraPng(conteudo, 300)).metadata()).toMatchObject({
+        format: 'png',
+        width: larguraFinal,
+        height: alturaFinal,
+      });
+    });
+  });
 });

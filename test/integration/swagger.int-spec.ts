@@ -202,6 +202,32 @@ describe('Funcionalidade: Documentação OpenAPI', () => {
       expect(clique.responses['204']).toBeDefined();
     });
 
+    it('E os links: liberação, cadastro, QR Codes e ?link na pública (RN72–RN83)', () => {
+      const { schemas } = spec.components;
+      expect(Object.keys(schemas.FuncionalidadesView!.properties!).sort()).toEqual([
+        'linkCategoria',
+        'linkProduto',
+      ]);
+      for (const dto of ['CriarProdutoDto', 'EditarProdutoDto', 'CriarCategoriaDto'])
+        expect(schemas[dto]!.properties!.linkAtivo).toBeDefined();
+      for (const view of ['ProdutoView', 'CategoriaView'])
+        expect(schemas[view]!.properties!.link!.nullable).toBe(true);
+      expect(schemas.FilialView!.properties!.qrCodeAtivo).toBeDefined();
+      expect(schemas.EditarFilialDto!.properties!.qrCodeAtivo).toBeUndefined();
+      // o endereço nunca é editado (RN79)
+      expect(Object.keys(schemas.AlterarLinkDto!.properties!)).toEqual(['ativo']);
+      const base = '/v1/painel/filiais/{filialId}/links';
+      expect(spec.paths[base]!.get!.security).toEqual([{ jwt: [] }]);
+      for (const rota of [base, `${base}/filial`, `${base}/{codigo}`])
+        expect(spec.paths[rota]!.patch).toBeDefined();
+      for (const rota of ['qrcode', 'etiqueta'])
+        expect(spec.paths[`${base}/{codigo}/${rota}`]!.get).toBeDefined();
+      expect(schemas.PaginaPublicaJson!.properties!.link).toBeDefined();
+      expect(spec.paths['/v1/publico/filiais/{codigo}']!.get!.parameters).toContainEqual(
+        expect.objectContaining({ name: 'link', required: false }),
+      );
+    });
+
     it('E a aparência da página tem as rotas do painel e o bloco aparencia na pública (RN46–RN48)', () => {
       const rota = spec.paths['/v1/painel/lojista/pagina']!;
       expect(rota.get!.security).toEqual([{ jwt: [] }]);

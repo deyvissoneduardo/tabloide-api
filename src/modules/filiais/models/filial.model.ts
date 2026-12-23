@@ -15,6 +15,8 @@ export interface AtributosFilial {
   whatsapp: string | null;
   /** RN62: mensagem pré-preenchida (até 500); null = texto padrão. */
   whatsappMensagem: string | null;
+  /** RN80: false tira a página da filial e os links dela do ar (ver qrCodeDaFilialAtivo, RN82). */
+  qrcodeAtivo: boolean;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
@@ -22,9 +24,9 @@ export interface AtributosFilial {
 
 export type AtributosCriacaoFilial = Omit<
   AtributosFilial,
-  'sePanfleto' | 'whatsapp' | 'whatsappMensagem' | 'createdAt' | 'updatedAt' | 'deletedAt'
+  'sePanfleto' | 'whatsapp' | 'whatsappMensagem' | 'qrcodeAtivo' | 'createdAt' | 'updatedAt' | 'deletedAt'
 > &
-  Partial<Pick<AtributosFilial, 'sePanfleto' | 'whatsapp' | 'whatsappMensagem'>>;
+  Partial<Pick<AtributosFilial, 'sePanfleto' | 'whatsapp' | 'whatsappMensagem' | 'qrcodeAtivo'>>;
 
 /** Vitrine independente do lojista (RN09–RN11). Exclusão lógica (RN25). */
 @TenantScoped()
@@ -54,6 +56,9 @@ export class Filial extends Model<AtributosFilial, AtributosCriacaoFilial> {
 
   @Column(DataType.STRING(500))
   declare whatsappMensagem: CreationOptional<string | null>;
+
+  @Column(DataType.BOOLEAN)
+  declare qrcodeAtivo: CreationOptional<boolean>;
 
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;

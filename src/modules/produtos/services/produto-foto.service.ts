@@ -40,7 +40,7 @@ export class ProdutoFotoService {
         const produto = await this.produtos.obterEditavel(tenantId, filialId, id, hoje, transaction);
         await produto.update({ fotoPath: caminho }, { transaction });
         this.emitirAposCommit(transaction, tenantId, filialId);
-        return this.produtos.paraView(produto, hoje, transaction);
+        return this.produtos.paraView(produto, filial, hoje, transaction);
       });
     } catch (err) {
       this.logger.warn({ evento: 'midia.arquivo_orfao', caminho, tenantId, erro: mensagemDeErro(err) });
@@ -58,7 +58,7 @@ export class ProdutoFotoService {
         await produto.update({ fotoPath: null }, { transaction });
         this.emitirAposCommit(transaction, tenantId, filialId);
       }
-      return this.produtos.paraView(produto, hoje, transaction);
+      return this.produtos.paraView(produto, filial, hoje, transaction);
     });
   }
 

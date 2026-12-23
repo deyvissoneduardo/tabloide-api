@@ -74,6 +74,8 @@ describe('Funcionalidade: Filiais no banco real', () => {
 
   beforeAll(async () => {
     banco = await iniciarBanco();
+    // o banco de testes é persistente: a tabela pode ter ficado de uma rodada anterior
+    await sql('DROP TABLE IF EXISTS itens_teste');
     await sql(
       'CREATE TABLE itens_teste (id serial PRIMARY KEY, tenant_id uuid, filial_id uuid, excluido boolean DEFAULT false)',
     );

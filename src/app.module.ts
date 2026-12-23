@@ -26,6 +26,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { CategoriasModule } from './modules/categorias/categorias.module';
 import { EstruturasModule } from './modules/estruturas/estruturas.module';
 import { FiliaisModule } from './modules/filiais/filiais.module';
+import { LinksModule } from './modules/links/links.module';
 import { LojistasModule } from './modules/lojistas/lojistas.module';
 import { LogsErroModule } from './modules/logs-erro/logs-erro.module';
 import { MidiaLocalModule } from './modules/midia/midia-local.module';
@@ -68,6 +69,7 @@ import { SaudeModule } from './modules/saude/saude.module';
     AuditoriaModule,
     FiliaisModule,
     PanfletosModule,
+    LinksModule,
     CategoriasModule,
     ProdutosModule,
     EstruturasModule,

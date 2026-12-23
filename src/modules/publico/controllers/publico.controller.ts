@@ -27,6 +27,7 @@ import { ApiRespostasDeErro } from '../../../common/swagger/respostas.decorator'
 import { LimitarRequisicoes } from '../../../common/throttle/limites-de-requisicao';
 import { ehAcessoContavel } from '../../acessos/domain/acesso-contavel';
 import { ehCliqueContavel, origemDaUrl, origemDoCliqueAceita } from '../../acessos/domain/clique-contavel';
+import { RegistroAcessosLinkService } from '../../acessos/services/registro-acessos-link.service';
 import { RegistroAcessosService } from '../../acessos/services/registro-acessos.service';
 import { RegistroCliquesLojaAppService } from '../../acessos/services/registro-cliques-loja-app.service';
 import { RegistroCliquesWhatsappService } from '../../acessos/services/registro-cliques-whatsapp.service';
@@ -51,6 +52,7 @@ export class PublicoController {
   constructor(
     private readonly publico: PublicoService,
     private readonly registroAcessos: RegistroAcessosService,
+    private readonly registroAcessosLink: RegistroAcessosLinkService,
     private readonly registroCliques: RegistroCliquesWhatsappService,
     private readonly registroCliquesLojaApp: RegistroCliquesLojaAppService,
     config: AppConfig,
@@ -70,6 +72,12 @@ export class PublicoController {
     description:
       'painel = o lojista vendo a própria página: o acesso não conta (RN50). Outro valor é ignorado.',
   })
+  @ApiQuery({
+    name: 'link',
+    required: false,
+    description:
+      'Código do link de um produto ou de uma categoria: a resposta ganha "link" (RN74). Inválido ou desligado é ignorado.',
+  })
   @ApiOkResponse({
     type: PaginaPublicaJson,
     headers: {
@@ -86,24 +94,37 @@ export class PublicoController {
     @Res() res: Response,
   ): Promise<void> {
     const pagina = await this.publico.obterPagina(codigo);
+    const comLink = await this.publico.obterComLink(pagina, req.query.link);
     // RN50: conta 200 e 304; o 404 sai antes por exceção. A gravação nunca rejeita e tem limite de tempo (D5)
     if (
       ehAcessoContavel({ metodo: req.method, userAgent: req.get('user-agent'), origem: req.query.origem })
     ) {
-      await this.registroAcessos.registrar({
-        tenantId: pagina.tenantId,
-        filialId: pagina.filialId,
-        fuso: pagina.fuso,
-      });
+      const { tenantId, filialId, fuso } = pagina;
+      // em paralelo: a página espera um limite só (RN77)
+      await Promise.all([
+        this.registroAcessos.registrar({ tenantId, filialId, fuso }),
+        comLink &&
+          this.registroAcessosLink.registrar({
+            tenantId,
+            codigo: comLink.link.codigo,
+            tipo: comLink.link.tipo,
+          }),
+      ]);
     }
+    const etag = comLink?.etag ?? pagina.etag;
     res.setHeader('Cache-Control', CACHE_CONTROL_PAGINA);
-    res.setHeader('ETag', pagina.etag);
+    res.setHeader('ETag', etag);
     res.setHeader('Vary', 'Accept-Encoding');
-    if (ifNoneMatch && ifNoneMatchContem(ifNoneMatch, pagina.etag)) {
+    if (ifNoneMatch && ifNoneMatchContem(ifNoneMatch, etag)) {
       res.status(304).end();
       return;
     }
     res.status(200).type('application/json; charset=utf-8');
+    // montado por pedido: quem comprime é o middleware
+    if (comLink) {
+      res.send(comLink.corpo);
+      return;
+    }
     // gzip pré-comprimido no cache: o middleware de compressão ignora respostas com Content-Encoding
     if (req.acceptsEncodings('gzip', 'identity') === 'gzip') {
       res.setHeader('Content-Encoding', 'gzip');

@@ -25,6 +25,7 @@ export function umaFilialPublica() {
     sePanfleto: false,
     whatsapp: null,
     whatsappMensagem: null,
+    qrcodeAtivo: true,
     lojista: {
       nomeFantasia: 'Mercado Bom Preço',
       logoPath: null,
@@ -50,6 +51,11 @@ export function umaFilialPublica() {
     comLojasApp(funcionalidades: unknown, lojasApp: object) {
       filial.lojista.funcionalidades = funcionalidades;
       filial.lojista.configuracaoPagina = { lojasApp };
+      return builder;
+    },
+    comQrCode(ativo: boolean, funcionalidades: unknown) {
+      filial.qrcodeAtivo = ativo;
+      filial.lojista.funcionalidades = funcionalidades;
       return builder;
     },
     comSePanfleto(valor = true) {
@@ -86,5 +92,6 @@ export const umaPaginaPronta = (dados: Partial<PaginaPublicaPronta> = {}): Pagin
   filialId: 'f1',
   temWhatsapp: false,
   lojasApp: { android: false, ios: false },
+  paraLink: null,
   ...dados,
 });

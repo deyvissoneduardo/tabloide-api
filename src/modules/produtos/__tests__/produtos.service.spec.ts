@@ -14,6 +14,7 @@ import { AuditoriaService, CAMPOS_AUDITADOS } from '../../auditoria/services/aud
 import { Categoria } from '../../categorias/models/categoria.model';
 import { CategoriasService } from '../../categorias/services/categorias.service';
 import { FiliaisService } from '../../filiais/services/filiais.service';
+import { LinksService } from '../../links/services/links.service';
 import { MidiaService } from '../../midia/services/midia.service';
 import { VigenciaService } from '../../vigencia/services/vigencia.service';
 import type { CriarProdutoDto } from '../dtos/criar-produto.dto';
@@ -79,6 +80,7 @@ describe('Funcionalidade: ProdutosService', () => {
   const auditoria = { registrarCriacao: jest.fn(), registrarAlteracoes: jest.fn() };
   const limites = { verificarCriacaoProduto: jest.fn() };
   const eventos = { emit: jest.fn() };
+  const links = { exigirLiberacao: jest.fn(), definir: jest.fn(), porItens: jest.fn() };
   const clock = { agora: jest.fn(() => agora) };
   let avisos: jest.SpyInstance;
 
@@ -91,6 +93,7 @@ describe('Funcionalidade: ProdutosService', () => {
     filiais.obter.mockResolvedValue({ id: 'f1', tenantId: 't1', fusoHorario: 'America/Sao_Paulo' });
     categorias.obterDaFilial.mockImplementation(async (_t, _f, id: string) => (id === 'c2' ? C2 : C1));
     categoriaModel.findOne.mockResolvedValue(C1);
+    links.porItens.mockResolvedValue(new Map());
     midia.processar.mockResolvedValue(IMAGEM);
     midia.salvar.mockResolvedValue('t1/produto/novo.webp');
     midia.urlPublica.mockImplementation((c: string | null) => (c === null ? null : `https://cdn/${c}`));
@@ -112,6 +115,7 @@ describe('Funcionalidade: ProdutosService', () => {
         { provide: AuditoriaService, useValue: auditoria },
         { provide: VERIFICADOR_LIMITES, useValue: limites },
         { provide: EventEmitter2, useValue: eventos },
+        { provide: LinksService, useValue: links },
         { provide: ClockService, useValue: clock },
       ],
     }).compile();
@@ -706,10 +710,77 @@ describe('Funcionalidade: ProdutosService', () => {
     describe('Cenário: categoria do produto não encontrada', () => {
       it('Então RECURSO_NAO_ENCONTRADO', async () => {
         categoriaModel.findOne.mockResolvedValue(null);
-        await expect(service.paraView(umProduto(), '2026-10-18' as never)).rejects.toMatchObject({
+        await expect(
+          service.paraView(umProduto(), { codigoPublico: 'k7Qm2xPa' }, '2026-10-18' as never),
+        ).rejects.toMatchObject({
           codigo: CodigoErro.RECURSO_NAO_ENCONTRADO,
         });
       });
+    });
+  });
+
+  describe('Funcionalidade: link próprio do produto (RN72, RN73)', () => {
+    const LINK = { codigo: 'w4Tn9cHb', url: 'https://x/f/a/w4Tn9cHb', acessos: 3 };
+    const item = { tipo: 'PRODUTO', id: 'p1', filialId: 'f1' };
+    const dto = { nome: 'Leite', categoriaId: 'c1', precoPromocionalCentavos: 499 } as CriarProdutoDto;
+
+    it('Dado linkAtivo no cadastro, então liga na mesma transação e devolve o link', async () => {
+      produtoModel.create.mockResolvedValue(umProduto());
+      links.porItens.mockResolvedValue(new Map([['p1', LINK]]));
+      const view = await service.criar('t1', 'f1', { ...dto, linkAtivo: true });
+      expect(links.definir).toHaveBeenCalledWith('t1', item, true, t);
+      expect(view.link).toEqual(LINK);
+    });
+
+    it('Dado sem linkAtivo ou com false no cadastro, então nenhum link é criado', async () => {
+      expect((await service.criar('t1', 'f1', dto)).link).toBeNull();
+      expect(links.exigirLiberacao).not.toHaveBeenCalled();
+      await service.criar('t1', 'f1', { ...dto, linkAtivo: false });
+      expect(links.exigirLiberacao).toHaveBeenCalledWith('t1', 'PRODUTO');
+      expect(links.definir).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])('Dado linkAtivo %s sem liberação, então nem foto nem banco', async (linkAtivo) => {
+      const erro = { codigo: CodigoErro.FUNCIONALIDADE_NAO_LIBERADA };
+      links.exigirLiberacao.mockRejectedValue(new AppError(CodigoErro.FUNCIONALIDADE_NAO_LIBERADA));
+      await expect(service.criar('t1', 'f1', { ...dto, linkAtivo }, Buffer.from('x'))).rejects.toMatchObject(
+        erro,
+      );
+      await expect(service.editar('t1', 'f1', 'p1', { linkAtivo })).rejects.toMatchObject(erro);
+      expect(midia.processar).not.toHaveBeenCalled();
+      expect(sequelize.transaction).not.toHaveBeenCalled();
+    });
+
+    it('Dado só linkAtivo na edição, então grava o link, sem tocar no produto nem na auditoria', async () => {
+      const produto = umProduto();
+      produtoModel.findOne.mockResolvedValue(produto);
+      await service.editar('t1', 'f1', 'p1', { linkAtivo: false });
+      expect(links.definir).toHaveBeenCalledWith('t1', item, false, t);
+      // a filial é travada antes do produto, na mesma ordem da exclusão da filial
+      expect(filiais.obter).toHaveBeenLastCalledWith('t1', 'f1', { transaction: t, lock: t.LOCK.KEY_SHARE });
+      expect(filiais.obter.mock.invocationCallOrder.at(-1)!).toBeLessThan(
+        produtoModel.findOne.mock.invocationCallOrder[0]!,
+      );
+      expect(produto.update).not.toHaveBeenCalled();
+      expect(auditoria.registrarAlteracoes).not.toHaveBeenCalled();
+    });
+
+    it('Dado produto vencido, então ITEM_NAO_EDITAVEL e o link não muda (RN26)', async () => {
+      produtoModel.findOne.mockResolvedValue(umProduto(ROTULOS['P-vencido']));
+      await expect(service.editar('t1', 'f1', 'p1', { linkAtivo: true })).rejects.toMatchObject({
+        codigo: CodigoErro.ITEM_NAO_EDITAVEL,
+      });
+      expect(links.definir).not.toHaveBeenCalled();
+    });
+
+    it('E a lista busca os links da página numa chamada só', async () => {
+      const rows = ['p1', 'p2'].map((id) => umProduto({ id, categoria: C1 }));
+      produtoModel.findAndCountAll.mockResolvedValue({ rows, count: 2 });
+      links.porItens.mockResolvedValue(new Map([['p2', LINK]]));
+      const lista = await service.listar('t1', 'f1', { pagina: 1, porPagina: 50 } as never);
+      expect(links.porItens).toHaveBeenCalledTimes(1);
+      expect(links.porItens.mock.calls[0]).toEqual(['t1', expect.anything(), 'PRODUTO', ['p1', 'p2']]);
+      expect(lista.itens.map((p) => p.link)).toEqual([null, LINK]);
     });
   });
 });

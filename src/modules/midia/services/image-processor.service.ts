@@ -46,6 +46,16 @@ export class ImageProcessor {
     return resultado;
   }
 
+  /** Só para imagens que esta classe já processou: não valida o tipo de novo. */
+  paraPng(entrada: Buffer, ladoMaximo: number): Promise<Buffer> {
+    return this.limite(() =>
+      sharp(entrada, { limitInputPixels: this.config.imagemMaxPixels })
+        .resize({ width: ladoMaximo, height: ladoMaximo, fit: 'inside', withoutEnlargement: true })
+        .png()
+        .toBuffer(),
+    );
+  }
+
   /** Separado para os testes simularem a duração do sharp. */
   protected async converter(entrada: Buffer, perfil: PerfilImagem): Promise<ImagemProcessada> {
     const { ladoMaximo, qualidade, effort } = PERFIS_IMAGEM[perfil];

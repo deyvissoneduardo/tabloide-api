@@ -42,6 +42,7 @@ export class CategoriasController {
     CodigoErro.RECURSO_NAO_ENCONTRADO,
     CodigoErro.CATEGORIA_JA_EXISTE,
     CodigoErro.LOJISTA_DESATIVADO,
+    CodigoErro.FUNCIONALIDADE_NAO_LIBERADA,
   )
   criar(
     @TenantId() tenantId: string,
@@ -52,13 +53,14 @@ export class CategoriasController {
   }
 
   @Patch(':categoriaId')
-  @ApiOperation({ summary: 'Renomeia a categoria' })
+  @ApiOperation({ summary: 'Edita o nome da categoria e liga ou desliga o link dela (RN73)' })
   @ApiParamUuid('categoriaId')
   @ApiRespostasDeErro(
     CodigoErro.VALIDACAO_INVALIDA,
     CodigoErro.RECURSO_NAO_ENCONTRADO,
     CodigoErro.CATEGORIA_JA_EXISTE,
     CodigoErro.LOJISTA_DESATIVADO,
+    CodigoErro.FUNCIONALIDADE_NAO_LIBERADA,
   )
   renomear(
     @TenantId() tenantId: string,

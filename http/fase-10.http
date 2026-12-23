@@ -1,0 +1,70 @@
+# Link e QR Code por produto e por categoria (RN72–RN83). Contratos: docs/plano_links_qrcode/api.md §3.
+# Antes, libere o lojista com o SQL de src/database/admin-ativacao.sql; sem isso as rotas dão 403.
+@base = http://localhost:3000/v1
+@token = cole-o-token-do-login
+@filialId = cole-o-id-da-filial
+@categoriaId = cole-o-id-da-categoria
+@produtoId = cole-o-id-do-produto
+@codigoFilial = cole-o-codigo-da-filial
+@codigoLink = cole-o-codigo-do-link
+
+### O que está liberado: { linkProduto, linkCategoria }
+GET {{base}}/painel/lojista/funcionalidades
+Authorization: Bearer {{token}}
+
+### Criar produto já com link
+POST {{base}}/painel/filiais/{{filialId}}/produtos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nome": "Café 500g", "categoriaId": "{{categoriaId}}", "precoPromocionalCentavos": 1590, "linkAtivo": true }
+
+### Ligar ou desligar o link de um produto
+PATCH {{base}}/painel/filiais/{{filialId}}/produtos/{{produtoId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "linkAtivo": true }
+
+### Ligar o link de uma categoria (nome é obrigatório)
+PATCH {{base}}/painel/filiais/{{filialId}}/categorias/{{categoriaId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nome": "Mercearia", "linkAtivo": true }
+
+### QR Code do link em PNG, para baixar
+GET {{base}}/painel/filiais/{{filialId}}/links/{{codigoLink}}/qrcode?formato=png&tamanho=1024&download=1
+Authorization: Bearer {{token}}
+
+### Etiqueta A6 em PDF, com preço (só produto)
+GET {{base}}/painel/filiais/{{filialId}}/links/{{codigoLink}}/etiqueta?preco=1
+Authorization: Bearer {{token}}
+
+### Página QR Codes: o da filial e os já criados
+GET {{base}}/painel/filiais/{{filialId}}/links?pagina=1&porPagina=50&busca=cafe
+Authorization: Bearer {{token}}
+
+### Desligar um item
+PATCH {{base}}/painel/filiais/{{filialId}}/links/{{codigoLink}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "ativo": false }
+
+### Desligar o QR Code da filial: a página e todos os links dela passam a dar 404
+PATCH {{base}}/painel/filiais/{{filialId}}/links/filial
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "ativo": false }
+
+### Ativar todos, inclusive o da filial
+PATCH {{base}}/painel/filiais/{{filialId}}/links
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "ativo": true }
+
+### Página pública com o item do link
+GET {{base}}/publico/filiais/{{codigoFilial}}?link={{codigoLink}}
