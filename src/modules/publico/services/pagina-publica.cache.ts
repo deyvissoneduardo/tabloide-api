@@ -8,7 +8,10 @@ import {
 import { MetricasService } from '../../../common/observabilidade/metricas.service';
 import type { DataISO } from '../../../common/utils/date-only';
 import { AppConfig } from '../../../config/app.config';
+import type { LiberacaoDeLinks } from '../../lojistas/domain/funcionalidades';
 import type { LojaApp } from '../../lojistas/domain/lojas-app';
+import type { ProdutoRow } from '../domain/montar-pagina';
+import type { PaginaPublicaJson } from '../views/pagina-publica.view';
 
 export interface PaginaPublicaPronta {
   /** JSON já serializado: o controller não serializa de novo. */
@@ -25,6 +28,16 @@ export interface PaginaPublicaPronta {
   temWhatsapp: boolean;
   /** RN70: o POST do clique só conta com o botão exibido; fica fora do corpo. */
   lojasApp: Record<LojaApp, boolean>;
+  /** RN72: null sem nenhuma liberação, para não ocupar memória com o que nunca é usado. */
+  paraLink: DadosParaLink | null;
+}
+
+/** Para montar a resposta com ?link (RN74) sem reler a página; `vigentes` tem ids e nunca é serializado. */
+export interface DadosParaLink {
+  json: PaginaPublicaJson;
+  geradoEm: string;
+  vigentes: ProdutoRow[];
+  liberacao: LiberacaoDeLinks;
 }
 
 export type ResultadoCache = { tipo: 'positivo'; pagina: PaginaPublicaPronta } | { tipo: 'negativo' };

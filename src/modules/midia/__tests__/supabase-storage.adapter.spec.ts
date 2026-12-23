@@ -6,7 +6,8 @@ const CHAVE_SERVICO = 'chave-de-servico-super-secreta';
 
 describe('Funcionalidade: Armazenar no Supabase Storage', () => {
   const upload = jest.fn();
-  const from = jest.fn(() => ({ upload }));
+  const download = jest.fn();
+  const from = jest.fn(() => ({ upload, download }));
   const cliente = { storage: { from } } as unknown as ClienteStorageSupabase;
   const esperar = jest.fn(async () => undefined);
   const adapter = new SupabaseStorageAdapter(cliente, 'https://xyz.supabase.co', 'midia', esperar);
@@ -78,6 +79,22 @@ describe('Funcionalidade: Armazenar no Supabase Storage', () => {
       await expect(salvar()).rejects.not.toHaveProperty('codigo');
       expect(upload).toHaveBeenCalledTimes(2);
       expect(esperar).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Cenário: ler', () => {
+    it('Então devolve os bytes baixados do bucket', async () => {
+      download.mockResolvedValue({ data: new Blob(['webp']), error: null });
+      expect(String(await adapter.ler('t1/logo/a.webp'))).toBe('webp');
+      expect(download).toHaveBeenCalledWith('t1/logo/a.webp');
+    });
+
+    it.each([
+      [{ data: null, error: { message: 'Object not found', status: 404 } }, /Object not found/],
+      [{ data: null, error: null }, /sem conteúdo/],
+    ])('E falha quando o arquivo não vem', async (resposta, mensagem) => {
+      download.mockResolvedValue(resposta);
+      await expect(adapter.ler('t1/logo/a.webp')).rejects.toThrow(mensagem);
     });
   });
 

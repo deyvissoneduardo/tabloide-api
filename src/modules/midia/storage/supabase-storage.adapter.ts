@@ -20,6 +20,7 @@ export interface ClienteStorageSupabase {
         conteudo: Buffer,
         opcoes: { contentType: string; cacheControl: string; upsert: boolean },
       ): Promise<{ error: ErroStorage | null }>;
+      download(caminho: string): Promise<{ data: Blob | null; error: ErroStorage | null }>;
     };
   };
 }
@@ -62,6 +63,13 @@ export class SupabaseStorageAdapter implements StoragePort {
     if (ehTransitorio(error)) throw new AppError(CodigoErro.ARMAZENAMENTO_INDISPONIVEL);
     // 409 (caminho repetido) ou 4xx de configuração (bucket inexistente, chave inválida)
     throw new Error(`falha ao gravar mídia no Supabase (${error.status}): ${error.message}`);
+  }
+
+  async ler(caminho: string): Promise<Buffer> {
+    const { data, error } = await this.cliente.storage.from(this.bucket).download(caminho);
+    if (error || !data)
+      throw new Error(`falha ao ler mídia no Supabase: ${error?.message ?? 'sem conteúdo'}`);
+    return Buffer.from(await data.arrayBuffer());
   }
 
   urlPublica(caminho: string): string {

@@ -1,5 +1,5 @@
 import { ApiHideProperty } from '@nestjs/swagger';
-import { IsInt, IsString, IsUUID, Length, Max, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsInt, IsString, IsUUID, Length, Max, Min, ValidateIf } from 'class-validator';
 import { ApiDataISO } from '../../../common/swagger/data-iso.decorator';
 import { CENTAVOS_MAXIMO } from '../../../common/utils/money';
 import type { DataISO } from '../../../common/utils/date-only';
@@ -67,6 +67,11 @@ export class EditarProdutoDto {
   @IsDataISO({ anulavel: true })
   @ApiDataISO({ obrigatorio: false, anulavel: true })
   dataLimite?: DataISO | null;
+
+  /** RN73: ausente mantém. Exige a liberação, até com false (RN72). */
+  @presente('linkAtivo')
+  @IsBoolean({ message: 'linkAtivo deve ser true ou false.' })
+  linkAtivo?: boolean;
 
   @AoMenosUmCampo()
   @ApiHideProperty()

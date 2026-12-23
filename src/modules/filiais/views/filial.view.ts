@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import type { Pagina } from '../../../common/dtos/paginacao-query.dto';
+import { qrCodeDaFilialAtivo, type LiberacaoDeLinks } from '../../lojistas/domain/funcionalidades';
 import type { EnderecoFilial } from '../domain/endereco';
 import { urlPublicaDaFilial } from '../domain/url-publica';
 import type { Filial } from '../models/filial.model';
@@ -47,13 +48,19 @@ export class FilialView {
   /** RN62: o valor guardado; null = usa o texto padrão (o Flutter preenche o campo com ele). */
   @ApiProperty({ type: String, nullable: true })
   whatsappMensagem!: string | null;
+  /** RN80: false = a página da filial e os links dela estão fora do ar. Sem liberação, sempre true (RN82). */
+  qrCodeAtivo!: boolean;
   urlPublica!: string;
   criadaEm!: string;
   atualizadaEm!: string;
 }
 
 /** Nunca expõe tenantId nem deletedAt. */
-export function filialView(filial: Filial, baseUrlPublica: string): FilialView {
+export function filialView(
+  filial: Filial,
+  baseUrlPublica: string,
+  funcionalidades: LiberacaoDeLinks,
+): FilialView {
   return {
     id: filial.id,
     nome: filial.nome,
@@ -63,6 +70,7 @@ export function filialView(filial: Filial, baseUrlPublica: string): FilialView {
     sePanfleto: filial.sePanfleto,
     whatsapp: filial.whatsapp ?? null,
     whatsappMensagem: filial.whatsappMensagem ?? null,
+    qrCodeAtivo: qrCodeDaFilialAtivo(filial.qrcodeAtivo, funcionalidades),
     urlPublica: urlPublicaDaFilial(baseUrlPublica, filial.codigoPublico),
     criadaEm: filial.createdAt.toISOString(),
     atualizadaEm: filial.updatedAt.toISOString(),
@@ -74,9 +82,10 @@ export function listaDeFiliaisView(
   pagina: number,
   porPagina: number,
   baseUrlPublica: string,
+  funcionalidades: LiberacaoDeLinks,
 ): Pagina<FilialView> {
   return {
-    itens: resultado.itens.map((f) => filialView(f, baseUrlPublica)),
+    itens: resultado.itens.map((f) => filialView(f, baseUrlPublica, funcionalidades)),
     total: resultado.total,
     pagina,
     porPagina,

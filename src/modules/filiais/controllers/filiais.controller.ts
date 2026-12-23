@@ -32,14 +32,14 @@ import {
   ApiRespostasDeErro,
 } from '../../../common/swagger/respostas.decorator';
 import { AppConfig } from '../../../config/app.config';
+import { FuncionalidadesService } from '../../lojistas/services/funcionalidades.service';
 import { CriarFilialDto } from '../dtos/criar-filial.dto';
 import { EditarFilialDto } from '../dtos/editar-filial.dto';
 import { QrCodeQueryDto } from '../dtos/qrcode-query.dto';
 import { FiliaisService } from '../services/filiais.service';
 import { QrCodeService } from '../services/qrcode.service';
 import { FilialView, filialView, listaDeFiliaisView } from '../views/filial.view';
-
-const CACHE_QR_CODE = 'private, max-age=86400';
+import { responderQrCode } from './responder-qrcode';
 
 @ApiPainel('Filiais')
 @Controller('painel/filiais')
@@ -48,6 +48,7 @@ export class FiliaisController {
     private readonly filiais: FiliaisService,
     private readonly qrCode: QrCodeService,
     private readonly config: AppConfig,
+    private readonly funcionalidades: FuncionalidadesService,
   ) {}
 
   @Get()
@@ -59,7 +60,13 @@ export class FiliaisController {
       pagina: query.pagina,
       porPagina: query.porPagina,
     });
-    return listaDeFiliaisView(resultado, query.pagina, query.porPagina, this.config.publicBaseUrl);
+    return listaDeFiliaisView(
+      resultado,
+      query.pagina,
+      query.porPagina,
+      this.config.publicBaseUrl,
+      await this.funcionalidades.obter(tenantId),
+    );
   }
 
   @Get(':id')
@@ -70,10 +77,7 @@ export class FiliaisController {
     @TenantId() tenantId: string,
     @Param('id', ParseUuidOu404Pipe) id: string,
   ): Promise<FilialView> {
-    return filialView(
-      await this.filiais.obter(tenantId, id, { comEndereco: true }),
-      this.config.publicBaseUrl,
-    );
+    return this.view(tenantId, await this.filiais.obter(tenantId, id, { comEndereco: true }));
   }
 
   @Post()
@@ -95,7 +99,7 @@ export class FiliaisController {
   ): Promise<FilialView> {
     const filial = await this.filiais.criar(tenantId, dto);
     res.setHeader('Location', `/v1/painel/filiais/${filial.id}`);
-    return filialView(filial, this.config.publicBaseUrl);
+    return this.view(tenantId, filial);
   }
 
   @Patch(':id')
@@ -112,7 +116,7 @@ export class FiliaisController {
     @Param('id', ParseUuidOu404Pipe) id: string,
     @Body() dto: EditarFilialDto,
   ): Promise<FilialView> {
-    return filialView(await this.filiais.editar(tenantId, id, dto), this.config.publicBaseUrl);
+    return this.view(tenantId, await this.filiais.editar(tenantId, id, dto));
   }
 
   /** O front pede confirmação antes (RN12). */
@@ -142,21 +146,11 @@ export class FiliaisController {
     @Res() res: Response,
   ): Promise<void> {
     const { codigoPublico } = await this.filiais.obter(tenantId, id);
-    const etag = this.qrCode.etag(codigoPublico, query.formato, query.tamanho);
-    res.setHeader('ETag', etag);
-    res.setHeader('Cache-Control', CACHE_QR_CODE);
-    if (req.headers['if-none-match'] === etag) {
-      res.status(HttpStatus.NOT_MODIFIED).end();
-      return;
-    }
+    await responderQrCode(this.qrCode, this.qrCode.urlPublica(codigoPublico), codigoPublico, query, req, res);
+  }
 
-    const { conteudo, contentType } = await this.qrCode.gerar(codigoPublico, query.formato, query.tamanho);
-    const disposicao =
-      query.download === '1' ? `attachment; filename="qrcode-${codigoPublico}.${query.formato}"` : 'inline';
-    res
-      .status(HttpStatus.OK)
-      .setHeader('Content-Type', contentType)
-      .setHeader('Content-Disposition', disposicao);
-    res.send(conteudo);
+  /** RN82: qrCodeAtivo depende da liberação do lojista. */
+  private async view(tenantId: string, filial: Parameters<typeof filialView>[0]): Promise<FilialView> {
+    return filialView(filial, this.config.publicBaseUrl, await this.funcionalidades.obter(tenantId));
   }
 }

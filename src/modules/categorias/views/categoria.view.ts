@@ -1,3 +1,6 @@
+import { ApiProperty } from '@nestjs/swagger';
+import { LinkView } from '../../links/views/link.view';
+
 /** Linha da consulta agregada; o Postgres devolve COUNT como string (bigint). */
 export interface CategoriaComContagem {
   id: string;
@@ -24,10 +27,13 @@ export class CategoriaView {
   podeExcluir!: boolean;
   criadoEm!: string;
   atualizadoEm!: string;
+  /** RN73: null = sem liberação, nunca ligado ou desligado. */
+  @ApiProperty({ type: () => LinkView, nullable: true })
+  link!: LinkView | null;
 }
 
 /** podeExcluir antecipa a RN20 para o front; os vencidos são excluídos junto com a categoria. */
-export function categoriaView(c: CategoriaComContagem): CategoriaView {
+export function categoriaView(c: CategoriaComContagem, link: LinkView | null): CategoriaView {
   const produtos = {
     vigentes: Number(c.vigentes),
     agendados: Number(c.agendados),
@@ -40,5 +46,6 @@ export function categoriaView(c: CategoriaComContagem): CategoriaView {
     podeExcluir: produtos.vigentes + produtos.agendados === 0,
     criadoEm: new Date(c.createdAt).toISOString(),
     atualizadoEm: new Date(c.updatedAt).toISOString(),
+    link,
   };
 }

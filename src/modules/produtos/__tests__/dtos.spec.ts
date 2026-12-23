@@ -193,3 +193,29 @@ describe('Funcionalidade: Validação de entrada da categoria', () => {
       expect((await validar(CriarCategoriaDto, { nome: '  Mercearia  ' })).instancia.nome).toBe('Mercearia'));
   });
 });
+
+describe('Funcionalidade: linkAtivo no cadastro e na edição (RN73)', () => {
+  it.each<[unknown, unknown]>([
+    [true, true],
+    [false, false],
+    ['true', true],
+    ['false', false],
+    [undefined, undefined],
+  ])('Dado %p no cadastro de produto (JSON ou multipart), então %p', async (linkAtivo, esperado) => {
+    const { instancia, erros } = await validar(CriarProdutoDto, { ...minimo, linkAtivo });
+    expect(erros).toEqual({});
+    expect(instancia.linkAtivo).toBe(esperado);
+  });
+
+  it.each([['sim'], [''], [1], [null]])(
+    'Dado %p, então erro em linkAtivo nos três DTOs',
+    async (linkAtivo) => {
+      expect((await validar(CriarProdutoDto, { ...minimo, linkAtivo })).erros).toHaveProperty('linkAtivo');
+      expect((await validar(EditarProdutoDto, { linkAtivo })).erros).toHaveProperty('linkAtivo');
+      expect((await validar(CriarCategoriaDto, { nome: 'A', linkAtivo })).erros).toHaveProperty('linkAtivo');
+    },
+  );
+
+  it('E só linkAtivo já é uma edição válida', async () =>
+    expect((await validar(EditarProdutoDto, { linkAtivo: false })).erros).toEqual({}));
+});

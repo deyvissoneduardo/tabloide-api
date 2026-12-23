@@ -38,7 +38,7 @@ describe('Funcionalidade: View de produto', () => {
     'Esquema do Cenário: situação e flags de %s',
     (_rotulo, dados, situacao, editavel, dataInicioEditavel) => {
       it(`Então ${situacao}, editavel ${editavel} e dataInicioEditavel ${dataInicioEditavel}`, () =>
-        expect(produtoView(umProduto(dados), CATEGORIA, HOJE, null)).toMatchObject({
+        expect(produtoView(umProduto(dados), CATEGORIA, HOJE, null, null)).toMatchObject({
           situacao,
           editavel,
           dataInicioEditavel,
@@ -48,7 +48,7 @@ describe('Funcionalidade: View de produto', () => {
 
   describe('Cenário: URL da foto e campos internos', () => {
     it('Então usa a URL recebida e não expõe fotoPath, tenantId nem nomeNormalizado', () => {
-      const view = produtoView(umProduto(), CATEGORIA, HOJE, 'https://cdn/T1/produto/x.webp');
+      const view = produtoView(umProduto(), CATEGORIA, HOJE, 'https://cdn/T1/produto/x.webp', null);
       expect(view.urlFoto).toBe('https://cdn/T1/produto/x.webp');
       for (const interno of ['fotoPath', 'tenantId', 'nomeNormalizado', 'categoriaId'])
         expect(view).not.toHaveProperty(interno);
@@ -57,7 +57,7 @@ describe('Funcionalidade: View de produto', () => {
 
   describe('Cenário: preços em centavos e datas', () => {
     it('Então inteiros, datas como string e timestamps ISO', () =>
-      expect(produtoView(umProduto(), CATEGORIA, HOJE, null)).toMatchObject({
+      expect(produtoView(umProduto(), CATEGORIA, HOJE, null, null)).toMatchObject({
         categoria: CATEGORIA,
         precoPromocionalCentavos: 2199,
         precoOriginalCentavos: 2649,
@@ -75,16 +75,19 @@ describe('Funcionalidade: View de categoria', () => {
   describe('Cenário: contagens convertidas para número', () => {
     it('Então { vigentes: 12, agendados: 3, vencidos: 0 } e podeExcluir falso', () =>
       expect(
-        categoriaView({
-          id: 'c1',
-          nome: 'Bebidas',
-          vigentes: '12',
-          agendados: '3',
-          posicao: 4,
-          vencidos: '0',
-          createdAt: new Date('2026-10-18T13:02:11Z'),
-          updatedAt: new Date('2026-10-18T13:02:11Z'),
-        }),
+        categoriaView(
+          {
+            id: 'c1',
+            nome: 'Bebidas',
+            vigentes: '12',
+            agendados: '3',
+            posicao: 4,
+            vencidos: '0',
+            createdAt: new Date('2026-10-18T13:02:11Z'),
+            updatedAt: new Date('2026-10-18T13:02:11Z'),
+          },
+          null,
+        ),
       ).toMatchObject({ produtos: { vigentes: 12, agendados: 3, vencidos: 0 }, podeExcluir: false }));
   });
 });

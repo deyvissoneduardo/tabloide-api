@@ -1,5 +1,7 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { ApiDataISO } from '../../../common/swagger/data-iso.decorator';
 import type { DataISO } from '../../../common/utils/date-only';
+import { LinkView } from '../../links/views/link.view';
 import { calcularSituacao } from '../../vigencia/domain/situacao';
 import type { Situacao } from '../../vigencia/domain/vigencia.types';
 import type { Produto } from '../models/produto.model';
@@ -30,6 +32,9 @@ export class ProdutoView {
   criadoEm!: string;
   atualizadoEm!: string;
   excluidoEm!: string | null;
+  /** RN73: null = sem liberação, nunca ligado ou desligado. */
+  @ApiProperty({ type: () => LinkView, nullable: true })
+  link!: LinkView | null;
 }
 
 /**
@@ -41,6 +46,7 @@ export function produtoView(
   categoria: { id: string; nome: string },
   hoje: DataISO,
   urlFoto: string | null,
+  link: LinkView | null,
 ): ProdutoView {
   const situacao = calcularSituacao(
     { dataInicio: produto.dataInicio, dataLimite: produto.dataLimite, deletedAt: produto.deletedAt ?? null },
@@ -65,5 +71,6 @@ export function produtoView(
     criadoEm: produto.createdAt.toISOString(),
     atualizadoEm: produto.updatedAt.toISOString(),
     excluidoEm: produto.deletedAt ? produto.deletedAt.toISOString() : null,
+    link,
   };
 }

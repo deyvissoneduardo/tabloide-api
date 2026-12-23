@@ -63,6 +63,11 @@ export class MidiaService {
     return caminho;
   }
 
+  /** Mídia já gravada (WebP) em PNG, para onde o WebP não é aceito, como o PDF da etiqueta (RN78). */
+  async lerComoPng(caminho: string, ladoMaximo: number): Promise<Buffer> {
+    return this.processor.paraPng(await this.storage.ler(caminho), ladoMaximo);
+  }
+
   urlPublica(caminho: string | null): string | null {
     return caminho === null ? null : this.storage.urlPublica(caminho);
   }

@@ -41,6 +41,33 @@ UPDATE lojista_ativacoes SET funcionalidades = funcionalidades || '{"lojaAndroid
 - **Painel**: vale ao recarregar a tela. **Página pública**: até ~90 s, mais uma visualização desatualizada.
 - **Rollback da API** para uma versão sem os botões: se o lojista gravar a aparência (ou as cores do Perfil) nesse intervalo, os links dele se perdem e precisam ser preenchidos de novo.
 
+## Liberar link e QR Code de produto e de categoria (RN72)
+
+Direto no banco, por lojista e por tipo (`linkProduto`, `linkCategoria`). Os comandos ficam em `src/database/admin-ativacao.sql`.
+
+```sql
+UPDATE lojista_ativacoes SET funcionalidades = funcionalidades || '{"linkProduto": true, "linkCategoria": true}'::jsonb WHERE lojista_id = '<uuid>' RETURNING lojista_id, funcionalidades;
+```
+
+- **Antes da primeira liberação**, a página pública que entende `/f/<filial>/<link>` precisa estar no ar: a anterior mostra "não encontrada".
+- Só o booleano `true` libera. Use sempre `||`, que preserva as outras chaves.
+- Retirar a liberação guarda os endereços: o QR Code impresso abre a página normal da filial.
+- **Painel**: vale ao reabrir a tela. **Página pública**: até ~90 s, mais uma visualização desatualizada.
+
+### "Minha página sumiu"
+
+O lojista pode ter desligado o QR Code da filial (RN80). Quando foi:
+
+```sql
+SELECT entidade_id AS filial_id, valor_novo, alterado_em FROM auditoria_alteracoes
+WHERE tenant_id = '<uuid>' AND entidade = 'FILIAL' AND campo = 'qrcodeAtivo' ORDER BY alterado_em DESC;
+```
+
+Ele religa na página "QR Codes" do painel. Retirar as duas liberações também devolve a página ao ar (RN82).
+
+- **Rollback da API** para uma versão sem os links: as filiais desligadas voltam ao ar enquanto ela durar.
+- **Nunca reverta a migration** `criar-links-itens` com links impressos: o `down` apaga os endereços, sem volta.
+
 ## Redefinir senha (RN36)
 
 `PATCH /v1/admin/lojistas/:id/senha` com o header `X-Admin-Key` e `{ "novaSenha": "..." }` (coleção `http/fase-1.http`). Sem a chave, a rota responde 404. Limite de 10 requisições por minuto.

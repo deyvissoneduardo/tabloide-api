@@ -6,6 +6,7 @@ import { AcessosController } from './controllers/acessos.controller';
 import { AcessoFilial } from './models/acesso-filial.model';
 import { AcessosPanfletosService } from './services/acessos-panfletos.service';
 import { AcessosQuery } from './services/acessos.query';
+import { RegistroAcessosLinkService } from './services/registro-acessos-link.service';
 import { RegistroAcessosService } from './services/registro-acessos.service';
 import { RegistroCliquesLojaAppService } from './services/registro-cliques-loja-app.service';
 import { RegistroCliquesWhatsappService } from './services/registro-cliques-whatsapp.service';
@@ -17,12 +18,18 @@ import { ResumoAcessosService } from './services/resumo-acessos.service';
   controllers: [AcessosController, AcessosPanfletosController],
   providers: [
     RegistroAcessosService,
+    RegistroAcessosLinkService,
     RegistroCliquesWhatsappService,
     RegistroCliquesLojaAppService,
     AcessosQuery,
     ResumoAcessosService,
     AcessosPanfletosService,
   ],
-  exports: [RegistroAcessosService, RegistroCliquesWhatsappService, RegistroCliquesLojaAppService],
+  exports: [
+    RegistroAcessosService,
+    RegistroAcessosLinkService,
+    RegistroCliquesWhatsappService,
+    RegistroCliquesLojaAppService,
+  ],
 })
 export class AcessosModule {}

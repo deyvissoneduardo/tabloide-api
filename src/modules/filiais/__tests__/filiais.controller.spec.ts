@@ -4,6 +4,7 @@ import { umEndereco, umEnderecoDto } from '../../../../test/factories/endereco-f
 import { criarAppDeController } from '../../../../test/helpers/app-de-controller';
 import { naoEncontrado } from '../../../common/errors/errors';
 import { AppConfig } from '../../../config/app.config';
+import { FuncionalidadesService } from '../../lojistas/services/funcionalidades.service';
 import { FiliaisController } from '../controllers/filiais.controller';
 import { FiliaisService } from '../services/filiais.service';
 import { QrCodeService } from '../services/qrcode.service';
@@ -26,6 +27,7 @@ const filial = {
   sePanfleto: false,
   whatsapp: null,
   whatsappMensagem: null,
+  qrcodeAtivo: true,
   createdAt: new Date('2026-10-18T15:00:00Z'),
   updatedAt: new Date('2026-10-18T15:00:00Z'),
   deletedAt: null,
@@ -39,7 +41,8 @@ describe('Funcionalidade: Rotas de filiais', () => {
     editar: jest.fn(),
     excluir: jest.fn(),
   };
-  const qrCode = { etag: jest.fn(), gerar: jest.fn() };
+  const qrCode = { etag: jest.fn(), gerar: jest.fn(), urlPublica: jest.fn() };
+  const funcionalidades = { obter: jest.fn() };
   let app: INestApplication;
   let http: Awaited<ReturnType<typeof criarAppDeController>>['http'];
 
@@ -49,6 +52,7 @@ describe('Funcionalidade: Rotas de filiais', () => {
       providers: [
         { provide: FiliaisService, useValue: filiais },
         { provide: QrCodeService, useValue: qrCode },
+        { provide: FuncionalidadesService, useValue: funcionalidades },
         { provide: AppConfig, useValue: { publicBaseUrl: 'https://tabloide.app' } },
       ],
     }));
@@ -58,6 +62,8 @@ describe('Funcionalidade: Rotas de filiais', () => {
     filiais.criar.mockResolvedValue(filial);
     filiais.obter.mockResolvedValue(filial);
     filiais.editar.mockResolvedValue(filial);
+    funcionalidades.obter.mockResolvedValue({ linkProduto: false, linkCategoria: false });
+    qrCode.urlPublica.mockImplementation((c: string) => `https://tabloide.app/f/${c}`);
     qrCode.etag.mockReturnValue('W/"abc"');
     qrCode.gerar.mockResolvedValue({ conteudo: Buffer.from('png'), contentType: 'image/png' });
   });
@@ -88,10 +94,28 @@ describe('Funcionalidade: Rotas de filiais', () => {
         sePanfleto: false,
         whatsapp: null,
         whatsappMensagem: null,
+        qrCodeAtivo: true,
         urlPublica: 'https://tabloide.app/f/k7Qm2xPa',
         criadaEm: '2026-10-18T15:00:00.000Z',
         atualizadaEm: '2026-10-18T15:00:00.000Z',
       });
+    });
+  });
+
+  describe('Cenário: QR Code da filial desligado (RN80, RN82)', () => {
+    it.each([
+      [{ linkProduto: true, linkCategoria: false }, false],
+      [{ linkProduto: false, linkCategoria: false }, true],
+    ])('Dado a liberação %j, então qrCodeAtivo = %s', async (liberacao, esperado) => {
+      filiais.obter.mockResolvedValue({ ...filial, qrcodeAtivo: false });
+      funcionalidades.obter.mockResolvedValue(liberacao);
+      const r = await http().get(`/v1/painel/filiais/${ID}`).expect(200);
+      expect(r.body.qrCodeAtivo).toBe(esperado);
+    });
+
+    it('E o PATCH da filial não aceita qrCodeAtivo', async () => {
+      await esperaValidacao(await http().patch(`/v1/painel/filiais/${ID}`).send({ qrCodeAtivo: false }));
+      expect(filiais.editar).not.toHaveBeenCalled();
     });
   });
 
@@ -354,7 +378,7 @@ describe('Funcionalidade: Rotas de filiais', () => {
           `/v1/painel/filiais/${ID}/qrcode?formato=png&tamanho=1024&download=1`,
         );
         expect(resposta.status).toBe(200);
-        expect(qrCode.gerar).toHaveBeenCalledWith('k7Qm2xPa', 'png', 1024);
+        expect(qrCode.gerar).toHaveBeenCalledWith('https://tabloide.app/f/k7Qm2xPa', 'png', 1024);
         expect(resposta.headers['content-type']).toContain('image/png');
         expect(resposta.headers['content-disposition']).toBe('attachment; filename="qrcode-k7Qm2xPa.png"');
         expect(resposta.headers['cache-control']).toBe('private, max-age=86400');
@@ -366,7 +390,7 @@ describe('Funcionalidade: Rotas de filiais', () => {
       it('Então formato svg, tamanho 512 e inline', async () => {
         qrCode.gerar.mockResolvedValue({ conteudo: '<svg/>', contentType: 'image/svg+xml' });
         const resposta = await http().get(`/v1/painel/filiais/${ID}/qrcode`);
-        expect(qrCode.etag).toHaveBeenCalledWith('k7Qm2xPa', 'svg', 512);
+        expect(qrCode.etag).toHaveBeenCalledWith('https://tabloide.app/f/k7Qm2xPa', 'svg', 512);
         expect(resposta.headers['content-disposition']).toBe('inline');
         expect(resposta.headers['content-type']).toContain('image/svg+xml');
       });

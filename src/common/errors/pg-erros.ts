@@ -7,6 +7,10 @@ export const UNIQUE_PARA_CODIGO: Record<string, CodigoErro> = {
   // tratada com nova tentativa no FiliaisService; se chegar aqui é bug
   filiais_codigo_publico_uk: CodigoErro.ERRO_INTERNO,
   categorias_filial_nome_uk: CodigoErro.CATEGORIA_JA_EXISTE,
+  // colisão de código: tratada com nova tentativa no LinksService; as outras, pelo ON CONFLICT
+  links_itens_pkey: CodigoErro.ERRO_INTERNO,
+  links_itens_produto_uk: CodigoErro.ERRO_INTERNO,
+  links_itens_categoria_uk: CodigoErro.ERRO_INTERNO,
 };
 
 /** Constraints EXCLUDE com código de negócio próprio. */
@@ -34,6 +38,10 @@ export const CONSTRAINT_PARA_CODIGO: Record<string, CodigoErro> = {
   produtos_posicao_ck: CodigoErro.ERRO_INTERNO,
   // o tipo vem dos magic bytes, nunca do usuário (RN13)
   panfletos_tipo_arquivo_ck: CodigoErro.ERRO_INTERNO,
+  // o código vem do gerador e o alvo do service: só falham por bug (RN73)
+  links_itens_um_alvo_ck: CodigoErro.ERRO_INTERNO,
+  links_itens_acessos_ck: CodigoErro.ERRO_INTERNO,
+  links_itens_codigo_formato_ck: CodigoErro.ERRO_INTERNO,
 };
 
 interface ErroPg {

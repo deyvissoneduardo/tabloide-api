@@ -1,6 +1,7 @@
 import { gzipSync } from 'node:zlib';
 import type { INestApplication } from '@nestjs/common';
 import { criarAppDeController } from '../../../../test/helpers/app-de-controller';
+import { RegistroAcessosLinkService } from '../../acessos/services/registro-acessos-link.service';
 import { RegistroAcessosService } from '../../acessos/services/registro-acessos.service';
 import { AppConfig } from '../../../config/app.config';
 import { RegistroCliquesLojaAppService } from '../../acessos/services/registro-cliques-loja-app.service';
@@ -9,8 +10,9 @@ import { PublicoController } from '../controllers/publico.controller';
 import { paginaNaoEncontrada, PublicoService } from '../services/publico.service';
 
 describe('Funcionalidade: Respostas HTTP da página pública', () => {
-  const publico = { obterPagina: jest.fn() };
+  const publico = { obterPagina: jest.fn(), obterComLink: jest.fn() };
   const registroAcessos = { registrar: jest.fn() };
+  const registroAcessosLink = { registrar: jest.fn() };
   const registroCliques = { registrar: jest.fn() };
   const registroCliquesLojaApp = { registrar: jest.fn() };
   let app: INestApplication;
@@ -22,6 +24,7 @@ describe('Funcionalidade: Respostas HTTP da página pública', () => {
       providers: [
         { provide: PublicoService, useValue: publico },
         { provide: RegistroAcessosService, useValue: registroAcessos },
+        { provide: RegistroAcessosLinkService, useValue: registroAcessosLink },
         { provide: RegistroCliquesWhatsappService, useValue: registroCliques },
         { provide: RegistroCliquesLojaAppService, useValue: registroCliquesLojaApp },
         { provide: AppConfig, useValue: { publicBaseUrl: 'https://tabloide.app' } },
@@ -40,6 +43,7 @@ describe('Funcionalidade: Respostas HTTP da página pública', () => {
       temWhatsapp: true,
       lojasApp: { android: true, ios: false },
     });
+    publico.obterComLink.mockResolvedValue(null);
     registroAcessos.registrar.mockResolvedValue(undefined);
     registroCliques.registrar.mockResolvedValue(undefined);
   });
@@ -107,6 +111,51 @@ describe('Funcionalidade: Respostas HTTP da página pública', () => {
   describe('Cenário: rota pública não exige autenticação (RN27)', () => {
     it('Então a classe é marcada com @Public()', () =>
       expect(Reflect.getMetadata('isPublic', PublicoController)).toBe(true));
+  });
+
+  describe('Funcionalidade: abrir um link de item (RN74–RN77)', () => {
+    const NAVEGADOR = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) Safari/604.1';
+    const comLink = () => get().query({ link: 'w4Tn9cHb' }).set('User-Agent', NAVEGADOR);
+    beforeEach(() =>
+      publico.obterComLink.mockResolvedValue({
+        link: { codigo: 'w4Tn9cHb', tipo: 'PRODUTO', itemId: 'p1' },
+        corpo: '{"a":1,"link":{}}',
+        etag: 'W/"link"',
+      }),
+    );
+
+    it('Então responde o corpo e o ETag do link e conta na filial e no link', async () => {
+      const r = await comLink().expect(200);
+      expect(r.text).toBe('{"a":1,"link":{}}');
+      expect(r.headers.etag).toBe('W/"link"');
+      expect(r.headers['content-type']).toBe('application/json; charset=utf-8');
+      expect(publico.obterComLink.mock.calls[0][1]).toBe('w4Tn9cHb');
+      expect(registroAcessos.registrar).toHaveBeenCalledTimes(1);
+      expect(registroAcessosLink.registrar).toHaveBeenCalledWith({
+        tenantId: 't1',
+        codigo: 'w4Tn9cHb',
+        tipo: 'PRODUTO',
+      });
+    });
+
+    it('E 304 só com o ETag do link', async () => {
+      expect((await comLink().set('If-None-Match', 'W/"link"')).status).toBe(304);
+      expect((await comLink().set('If-None-Match', 'W/"abc"')).status).toBe(200);
+    });
+
+    it('E origem=painel não conta em nenhum dos dois', async () => {
+      await comLink().query({ origem: 'painel' }).expect(200);
+      expect(registroAcessos.registrar).not.toHaveBeenCalled();
+      expect(registroAcessosLink.registrar).not.toHaveBeenCalled();
+    });
+
+    it('E link que não vale devolve a página normal e conta só na filial (RN76)', async () => {
+      publico.obterComLink.mockResolvedValue(null);
+      const r = await comLink().expect(200);
+      expect(r.text).toBe('{"a":1}');
+      expect(registroAcessos.registrar).toHaveBeenCalledTimes(1);
+      expect(registroAcessosLink.registrar).not.toHaveBeenCalled();
+    });
   });
 
   describe('Funcionalidade: contar o acesso (RN50)', () => {
