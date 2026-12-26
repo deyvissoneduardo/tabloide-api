@@ -7,6 +7,8 @@ Todas as mudanças relevantes da API do Tabloide Digital. O formato segue o
 
 ## [Não lançado]
 
+## [1.2.0] - 2026-12-26
+
 ### Adicionado
 - **Botões das lojas de aplicativos (RN67–RN71).**
   - **Liberação:** por lojista e por loja, direto no banco, em
@@ -135,6 +137,7 @@ Todas as mudanças relevantes da API do Tabloide Digital. O formato segue o
   - hardening HTTP e rate limit;
   - spec OpenAPI/Swagger em `/docs`.
 
+[1.2.0]: https://github.com/deyvissoneduardo/tabloide-api/compare/v.1.1.0...v1.2.0
 [1.1.0]: https://github.com/deyvissoneduardo/tabloide-api/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/deyvissoneduardo/tabloide-api/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/deyvissoneduardo/tabloide-api/releases/tag/v1.0.0
