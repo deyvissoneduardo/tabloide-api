@@ -7,6 +7,14 @@ Todas as mudanças relevantes da API do Tabloide Digital. O formato segue o
 
 ## [Não lançado]
 
+### Segurança
+- **RLS em todas as tabelas de `public`.** `anon` e `authenticated` não leem nem gravam nada
+  pelo PostgREST; os outros roles seguem valendo pelos `GRANT`s.
+
+### Corrigido
+- **Erro 500 ao ligar o link de um produto ou de uma categoria.** O RLS sem políticas bloqueava o role
+  da API em `links_itens`, `logs_erro`, `acessos_filial` e `registros_acesso_painel`.
+
 ## [1.2.0] - 2026-12-26
 
 ### Adicionado
