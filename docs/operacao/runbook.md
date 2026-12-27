@@ -110,6 +110,8 @@ vercel ls                     # localizar um deploy específico
 vercel rollback <url-do-deploy>
 ```
 
+**Não reverta a migration `ligar-rls-tabelas` em produção.** O `down` deixa quatro tabelas com RLS e sem políticas, o que bloqueia o role `tabloide_api`, e desliga o RLS das outras, inclusive `lojistas`. Se uma tabela der problema, desligue o RLS só nela (`ALTER TABLE public.<tabela> DISABLE ROW LEVEL SECURITY;`) e, antes disso, confira que `public` está fora de *Exposed schemas*.
+
 ## Monitoramento
 
 - Monitor externo (UptimeRobot ou Better Stack) a cada 1 min em `/v1/saude/pronto` e na página pública de teste, com alerta por WhatsApp/e-mail.
@@ -122,7 +124,8 @@ vercel rollback <url-do-deploy>
 | --- | --- |
 | Extensões | `citext` e `btree_gist`, criadas pelas migrations. Conferir em *Database → Extensions* |
 | Role da API | `tabloide_api`, com `GRANT` só nas tabelas de `public`, sem acesso a `auth`/`storage`. Migrations rodam com o role dono |
-| PostgREST | Remover `public` de *Exposed schemas* **ou** ligar RLS sem políticas em todas as tabelas. Testar com a chave `anon`: não pode ler nada |
+| RLS | Ligado em todas as tabelas de `public` pela migration `ligar-rls-tabelas`. `acesso_por_grant` libera quem tem `GRANT`; `bloqueio_postgrest` nega tudo a `anon` e `authenticated`. Tabela nova precisa das duas políticas: sem elas, a API é bloqueada se o role dela não for o dono nem tiver `BYPASSRLS` |
+| PostgREST | Manter `public` fora de *Exposed schemas*; o RLS é a segunda barreira. Testar com a chave `anon`: não pode ler nada |
 | Bucket `midia` | Público para leitura; nenhuma política de escrita para `anon`/`authenticated`; limite de 5 MB por arquivo; MIME permitido `image/webp` |
 | Backup nativo | Conferir retenção e PITR do plano contratado (em geral 7 dias no Pro); a camada própria cobre os 30 dias |
 
@@ -140,7 +143,7 @@ Na Vercel o corpo da requisição tem limite de 4,5 MB: `MAX_IMAGEM_BYTES=419430
 - [ ] Projeto em `sa-east-1` e plano com backup diário ativo (retenção e PITR conferidos).
 - [ ] Extensões `citext` e `btree_gist` habilitadas.
 - [ ] Role `tabloide_api` com privilégios mínimos; `DATABASE_URL` no pooler 6543 e `DATABASE_URL_MIGRATIONS` na 5432, ambos com SSL.
-- [ ] Schema `public` fora do PostgREST ou RLS sem políticas; teste com a chave `anon` retornando nada.
+- [ ] `public` fora de *Exposed schemas*, e RLS com as duas políticas em todas as tabelas de `public`; teste com a chave `anon` retornando nada.
 - [ ] Bucket `midia` público para leitura, sem escrita para `anon`/`authenticated`, limite de tamanho e MIME `image/webp`.
 
 **API**

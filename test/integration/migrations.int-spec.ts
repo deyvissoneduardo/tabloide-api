@@ -372,8 +372,8 @@ describe('Funcionalidade: Migrations', () => {
         `SELECT 1 FROM information_schema.columns WHERE table_name = 'lojistas' AND column_name = 'termos_versao'`,
       );
       expect(coluna).toEqual([]);
-      // as 2 de LGPD e, posteriores, as 2 de WhatsApp (RN62–RN66), a das lojas (RN70) e as 2 de links (RN72–RN83)
-      await expect(banco.migrador.up()).resolves.toHaveLength(7);
+      // as 2 de LGPD e, posteriores, as 2 de WhatsApp (RN62–RN66), a das lojas (RN70), as 2 de links (RN72–RN83) e a de RLS
+      await expect(banco.migrador.up()).resolves.toHaveLength(8);
     });
   });
 
@@ -384,6 +384,7 @@ describe('Funcionalidade: Migrations', () => {
 
     const MIGRATION_LINKS = '20261222000100-criar-links-itens.js';
     const MIGRATION_QRCODE = '20261222000200-adicionar-qrcode-ativo-filiais.js';
+    const MIGRATION_RLS = '20261227000000-ligar-rls-tabelas.js';
 
     const colunas = async (tabela: string, nomes: string[]) => {
       const [linhas] = await sql(
@@ -486,6 +487,7 @@ describe('Funcionalidade: Migrations', () => {
           expect.objectContaining({ name: MIGRATION_LOJAS_APP }),
           expect.objectContaining({ name: MIGRATION_LINKS }),
           expect.objectContaining({ name: MIGRATION_QRCODE }),
+          expect.objectContaining({ name: MIGRATION_RLS }),
         ]);
         expect(await colunas('filiais', ['whatsapp', 'whatsapp_mensagem'])).toHaveLength(2);
       });
@@ -561,6 +563,7 @@ describe('Funcionalidade: Migrations', () => {
           expect.objectContaining({ name: MIGRATION_LOJAS_APP }),
           expect.objectContaining({ name: MIGRATION_LINKS }),
           expect.objectContaining({ name: MIGRATION_QRCODE }),
+          expect.objectContaining({ name: MIGRATION_RLS }),
         ]);
         expect(await colunas('acessos_filial', ['cliques_whatsapp'])).toHaveLength(1);
       });
@@ -629,6 +632,7 @@ describe('Funcionalidade: Migrations', () => {
           expect.objectContaining({ name: MIGRATION_LOJAS_APP }),
           expect.objectContaining({ name: MIGRATION_LINKS }),
           expect.objectContaining({ name: MIGRATION_QRCODE }),
+          expect.objectContaining({ name: MIGRATION_RLS }),
         ]);
         expect(await colunas('acessos_filial', COLUNAS)).toHaveLength(2);
       });
@@ -695,7 +699,7 @@ describe('Funcionalidade: Migrations', () => {
          AND (table_name = 'links_itens' OR (table_name = 'filiais' AND column_name = 'qrcode_ativo'))`,
       );
       expect(restos).toEqual([]);
-      await expect(banco.migrador.up()).resolves.toHaveLength(2);
+      await expect(banco.migrador.up()).resolves.toHaveLength(3);
     });
   });
 

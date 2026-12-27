@@ -7,6 +7,16 @@ Todas as mudanças relevantes da API do Tabloide Digital. O formato segue o
 
 ## [Não lançado]
 
+### Segurança
+- **RLS em todas as tabelas de `public`.** `anon` e `authenticated` não leem nem gravam nada
+  pelo PostgREST; os outros roles seguem valendo pelos `GRANT`s.
+
+### Corrigido
+- **Erro 500 ao ligar o link de um produto ou de uma categoria.** O RLS sem políticas bloqueava o role
+  da API em `links_itens`, `logs_erro`, `acessos_filial` e `registros_acesso_painel`.
+
+## [1.2.0] - 2026-12-26
+
 ### Adicionado
 - **Botões das lojas de aplicativos (RN67–RN71).**
   - **Liberação:** por lojista e por loja, direto no banco, em
@@ -135,6 +145,7 @@ Todas as mudanças relevantes da API do Tabloide Digital. O formato segue o
   - hardening HTTP e rate limit;
   - spec OpenAPI/Swagger em `/docs`.
 
+[1.2.0]: https://github.com/deyvissoneduardo/tabloide-api/compare/v.1.1.0...v1.2.0
 [1.1.0]: https://github.com/deyvissoneduardo/tabloide-api/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/deyvissoneduardo/tabloide-api/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/deyvissoneduardo/tabloide-api/releases/tag/v1.0.0
